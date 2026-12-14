@@ -5,7 +5,6 @@ import {
   Lock, 
   User as UserIcon, 
   ArrowRight, 
-  Chrome, 
   Eye, 
   EyeOff,
   Check,
@@ -13,7 +12,6 @@ import {
   Loader2
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { GoogleLogin } from '@react-oauth/google';
 import API from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import CustomDialog from '../../components/CustomDialog';
@@ -27,7 +25,6 @@ import { useNavigate } from 'react-router-dom';
  * 
  * Features:
  * - Local email/password authentication (Login/Register).
- * - Google OAuth integration via @react-oauth/google.
  * - Real-time password strength validation with visual feedback.
  * - Internationalization support using i18next.
  * - Smooth UI transitions powered by Framer Motion.
@@ -173,33 +170,6 @@ export const User: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  /**
-   * Callback for successful Google Login.
-   * Sends the credential token to the backend for verification/registration.
-   * 
-   * @param {any} response - The response from Google OAuth.
-   */
-  const onGoogleSuccess = async (response: any) => {
-    setLoading(true);
-    try {
-      const { data } = await API.post('/users/google', {
-        credential: response.credential
-      });
-      setSuccess(`${t('AUTH.WELCOME_BACK')}, ${data.name}!`);
-      login(data);
-      setTimeout(() => navigate('/'), 1500);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Error login with Google');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  /** Handles Google Login failures. */
-  const onGoogleError = () => {
-    setError('Google Login Failed');
   };
 
   return (
@@ -378,27 +348,6 @@ export const User: React.FC = () => {
               )}
             </button>
           </form>
-
-          <div className="relative my-10">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-light-primary/10"></div>
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-white px-4 font-bold tracking-widest uppercase opacity-30">{t('AUTH.OR_CONTINUE')}</span>
-            </div>
-          </div>
-
-          <div className="flex justify-center w-full">
-            <GoogleLogin
-              onSuccess={onGoogleSuccess}
-              onError={onGoogleError}
-              useOneTap
-              theme="outline"
-              size="large"
-              shape="pill"
-              text="continue_with"
-            />
-          </div>
 
           <div className="mt-10 text-center">
             <a href="#" className="text-[10px] font-bold uppercase tracking-[.3em] opacity-30 hover:opacity-100 transition-opacity">
