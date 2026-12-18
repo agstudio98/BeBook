@@ -45,6 +45,37 @@ interface Product {
   numReviews: number;
 }
 
+/** Decorative, inline SVG cover used in place of remote product photography. */
+const ProductCover: React.FC<{ type: Product['type']; name: string; className?: string }> = ({ type, name, className = '' }) => {
+  const isBook = type === 'Libro';
+  const isNote = type === 'Apunte';
+  const Icon = isBook ? Book : isNote ? FileText : ShoppingBag;
+
+  return (
+    <div className={`relative flex h-full w-full items-center justify-center overflow-hidden bg-gradient-to-br from-light-accent via-white to-light-primary/10 ${className}`} aria-label={`Ilustración de ${name}`}>
+      <svg viewBox="0 0 400 520" className="absolute inset-0 h-full w-full" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="cover-shade" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="currentColor" stopOpacity=".04" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity=".16" />
+          </linearGradient>
+        </defs>
+        <path d="M0 390C110 330 210 510 400 350V520H0Z" fill="currentColor" opacity=".08" />
+        <circle cx="330" cy="90" r="72" fill="currentColor" opacity=".06" />
+        <rect x="35" y="35" width="330" height="450" rx="28" fill="url(#cover-shade)" />
+        <path d="M200 35v450" stroke="currentColor" strokeOpacity=".08" strokeWidth="2" />
+      </svg>
+      <div className="relative z-10 flex max-w-[75%] flex-col items-center gap-6 text-center text-light-primary">
+        <span className="rounded-full border border-light-primary/20 bg-white/70 px-4 py-2 text-[9px] font-bold uppercase tracking-[.3em]">
+          {isBook ? 'BeBook · Libro' : isNote ? 'BeBook · Apunte' : 'BeBook · Tienda'}
+        </span>
+        <Icon size={76} strokeWidth={1.15} aria-hidden="true" />
+        <span className="line-clamp-3 font-heading text-2xl italic leading-tight">{name}</span>
+      </div>
+    </div>
+  );
+};
+
 /**
  * Catalog Component
  * 
@@ -338,12 +369,7 @@ export const Catalog: React.FC = () => {
                 >
                   {/* Product Card Image & Hover Actions */}
                   <div className="relative aspect-[3/4] overflow-hidden rounded-[2rem] shadow-2xl bg-white">
-                    <img 
-                      src={product.image} 
-                      alt={product.name}
-                      crossOrigin="anonymous"
-                      className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-700 ease-in-out"
-                    />
+                    <ProductCover type={product.type} name={translateProductName(product.name, t, i18n.language)} className="grayscale group-hover:grayscale-0 transition-all duration-700 ease-in-out" />
                     
                     {/* Price/Free Badge */}
                     <div className="absolute top-6 right-6 flex flex-col gap-2">
@@ -478,12 +504,7 @@ export const Catalog: React.FC = () => {
 
               {/* Product Image Section */}
               <div className="w-full md:w-1/2 h-64 md:h-auto overflow-hidden">
-                <img 
-                  src={selectedProduct.image} 
-                  alt={selectedProduct.name}
-                  crossOrigin="anonymous"
-                  className="w-full h-full object-cover"
-                />
+                <ProductCover type={selectedProduct.type} name={translateProductName(selectedProduct.name, t, i18n.language)} />
               </div>
 
               {/* Product Content Section */}

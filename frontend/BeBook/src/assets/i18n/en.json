@@ -353,6 +353,9 @@
     "VIEWS": "Views",
     "NOT_FOUND": "No discussions found. Start a new one!",
     "SUCCESS_TITLE": "Success!",
+    "ERROR_TITLE": "Error",
+    "LOAD_ERROR": "Could not load forum discussions.",
+    "RETRY": "Try again",
     "CATEGORIES": {
       "Todas": "All",
       "Literatura": "Literature",
@@ -370,7 +373,8 @@
       "PLACEHOLDER_CONTENT": "Describe your discussion topic...",
       "CANCEL": "Cancel",
       "SUBMIT": "Publish Topic",
-      "SUCCESS": "Topic created successfully"
+      "SUCCESS": "Topic created successfully",
+      "ERROR": "Could not publish the topic. Please try again."
     },
     "THREAD": {
       "COMMUNITY_DIALOG": "Community Dialogue",

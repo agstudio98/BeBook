@@ -1,5 +1,6 @@
 const ForumTopic = require('../models/ForumTopic');
 const ForumReply = require('../models/ForumReply');
+const mongoose = require('mongoose');
 const asyncHandler = require('../middleware/asyncHandler');
 const { logActivity } = require('./activityController');
 
@@ -15,11 +16,12 @@ const getTopics = asyncHandler(async (req, res) => {
 
   const searchCriteria = {};
 
-  if (keyword) {
-    searchCriteria.title = {
-      $regex: keyword,
-      $options: 'i',
-    };
+  if (keyword?.trim()) {
+    const escapedKeyword = keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    searchCriteria.$or = [
+      { title: { $regex: escapedKeyword, $options: 'i' } },
+      { content: { $regex: escapedKeyword, $options: 'i' } },
+    ];
   }
 
   if (category && category !== 'Todas') {
@@ -70,15 +72,15 @@ const createTopic = asyncHandler(async (req, res) => {
   const { title, content, category } = req.body;
   const userId = req.user._id;
 
-  if (!title || !content) {
+  if (!title?.trim() || !content?.trim()) {
     res.status(400);
     throw new Error('Por favor, completa todos los campos');
   }
 
   const topic = new ForumTopic({
     user: userId,
-    title,
-    content,
+    title: title.trim(),
+    content: content.trim(),
     category: category || 'General',
   });
 
@@ -115,6 +117,11 @@ const addReply = asyncHandler(async (req, res) => {
     throw new Error('Tema no encontrado');
   }
 
+  if (!content?.trim()) {
+    res.status(400);
+    throw new Error('La respuesta no puede estar vacía');
+  }
+
   const replyData = {
     user: userId,
     topic: topicId,
@@ -122,8 +129,18 @@ const addReply = asyncHandler(async (req, res) => {
   };
 
   // Only add parentReply if it's a valid ObjectId
-  if (parentReplyId && parentReplyId.match(/^[0-9a-fA-F]{24}$/)) {
-    replyData.parentReply = parentReplyId;
+  if (parentReplyId && !mongoose.isValidObjectId(parentReplyId)) {
+    res.status(400);
+    throw new Error('La respuesta original no es válida');
+  }
+
+  if (parentReplyId) {
+    const parentReply = await ForumReply.findOne({ _id: parentReplyId, topic: topicId });
+    if (!parentReply) {
+      res.status(400);
+      throw new Error('La respuesta original no pertenece a este tema');
+    }
+    replyData.parentReply = parentReply._id;
   }
 
   const reply = new ForumReply(replyData);
@@ -179,7 +196,12 @@ const updateReply = asyncHandler(async (req, res) => {
     throw new Error('No autorizado');
   }
 
-  reply.content = content || reply.content;
+  if (!content?.trim()) {
+    res.status(400);
+    throw new Error('La respuesta no puede estar vacía');
+  }
+
+  reply.content = content.trim();
   reply.isEdited = true;
 
   const updatedReply = await reply.save();
@@ -213,9 +235,13 @@ const deleteReply = asyncHandler(async (req, res) => {
 
   const topicId = reply.topic;
   
-  // Delete "children" replies
-  await ForumReply.deleteMany({ parentReply: replyId });
-  await ForumReply.deleteOne({ _id: replyId });
+  // Delete the full reply subtree so nested descendants are not orphaned.
+  const repliesToDelete = [replyId];
+  for (let index = 0; index < repliesToDelete.length; index += 1) {
+    const children = await ForumReply.find({ parentReply: repliesToDelete[index] }).select('_id');
+    repliesToDelete.push(...children.map((child) => child._id));
+  }
+  await ForumReply.deleteMany({ _id: { $in: repliesToDelete } });
 
   // Update reply count
   const topic = await ForumTopic.findById(topicId);

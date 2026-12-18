@@ -1,0 +1,23 @@
+{
+  "name": "bebook",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "workspaces": [
+    "backend",
+    "frontend/BeBook"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB -c blue,green \"npm run dev --workspace=backend\" \"npm run dev --workspace=bebook-web\"",
+    "dev:api": "npm run dev --workspace=backend",
+    "dev:web": "npm run dev --workspace=bebook-web",
+    "build": "npm run build --workspace=bebook-web",
+    "lint": "npm run lint --workspace=bebook-web",
+    "test": "npm test --workspace=backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

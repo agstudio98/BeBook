@@ -1,7 +1,9 @@
 import axios from 'axios';
 
 const getBaseURL = () => {
-  const url = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+  const configuredUrl = import.meta.env.VITE_API_URL;
+  const pointsToThisComputer = configuredUrl && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(configuredUrl);
+  const url = !configuredUrl || pointsToThisComputer ? '/api' : configuredUrl;
   return url.endsWith('/') ? url.slice(0, -1) : url;
 };
 

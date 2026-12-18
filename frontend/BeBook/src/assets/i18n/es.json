@@ -361,6 +361,9 @@
     "VIEWS": "Vistas",
     "NOT_FOUND": "No se encontraron debates. ¡Inicia uno nuevo!",
     "SUCCESS_TITLE": "¡Éxito!",
+    "ERROR_TITLE": "Error",
+    "LOAD_ERROR": "No se pudieron cargar los temas del foro.",
+    "RETRY": "Reintentar",
     "CATEGORIES": {
       "Todas": "Todas",
       "Literatura": "Literatura",
@@ -378,7 +381,8 @@
       "PLACEHOLDER_CONTENT": "Describe tu tema de debate...",
       "CANCEL": "Cancelar",
       "SUBMIT": "Publicar Tema",
-      "SUCCESS": "Tema creado correctamente"
+      "SUCCESS": "Tema creado correctamente",
+      "ERROR": "No se pudo publicar el tema. Inténtalo de nuevo."
     },
     "THREAD": {
       "COMMUNITY_DIALOG": "Diálogo Comunitario",

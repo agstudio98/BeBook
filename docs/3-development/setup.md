@@ -1,56 +1,34 @@
-# Development Setup Guide - BeBook
+# Guía de desarrollo - BeBook
 
 ## 1. Prerequisites
 Ensure you have the following installed:
-- **Node.js** (v18 or higher)
+- **Node.js** (v20.19 or higher)
 - **MongoDB** (Local instance or Atlas URI)
-- **npm** (for Backend)
-- **pnpm** (for Frontend)
+- **npm** (incluido con Node.js)
 
-## 2. Backend Setup
-1.  Navigate to the `backend` directory:
-    ```bash
-    cd backend
-    ```
-2.  Install dependencies:
-    ```bash
-    npm install
-    ```
-3.  Create a `.env` file in `backend/` and configure:
-    ```env
-    PORT=5000
-    MONGO_URI=your_mongodb_uri
-    JWT_SECRET=your_jwt_secret
-    GOOGLE_CLIENT_ID=your_google_id
-    ```
-4.  Start the development server:
-    ```bash
-    npm run dev
-    ```
-
-## 3. Frontend Setup
-1.  Navigate to the `frontend/BeBook` directory:
-    ```bash
-    cd frontend/BeBook
-    ```
-2.  Install dependencies using pnpm:
-    ```bash
-    pnpm install
-    ```
-3.  Create a `.env` file in `frontend/BeBook/` and configure:
-    ```env
-    VITE_API_URL=http://localhost:5000/api
-    VITE_GOOGLE_CLIENT_ID=your_google_id
-    ```
-4.  Start the Vite development server:
-    ```bash
-    pnpm dev
-    ```
-
-## 4. Running Tests
-To run the backend test suite:
+## 2. Instalación y configuración
+Desde la raíz del repositorio, instala todas las dependencias con npm:
 ```bash
-cd backend
+npm install
+```
+
+Copia `backend/.env.example` como `backend/.env` y cambia `JWT_SECRET` por una clave aleatoria. Si usas inicio con Google, completa también `GOOGLE_CLIENT_ID` y crea `frontend/BeBook/.env.local` a partir de su `.env.example`.
+
+## 3. Ejecutar en la computadora o en un dispositivo físico
+Con MongoDB iniciado y el archivo `.env` configurado, ejecuta desde la raíz:
+```bash
+npm run dev
+```
+
+Vite mostrará la dirección local y la dirección de red. Abre la dirección de red desde un teléfono conectado a la misma Wi-Fi. La web se sirve en el puerto `5173` y las llamadas a `/api` se envían al backend en el puerto `5000`.
+
+Si el sistema tiene firewall, permite conexiones entrantes al puerto `5173` en la red privada. La API queda detrás del proxy de Vite. Para Google OAuth, agrega la dirección de red usada en los orígenes JavaScript autorizados del cliente OAuth y define `VITE_GOOGLE_CLIENT_ID` en `frontend/BeBook/.env.local`.
+
+También puedes iniciar cada parte por separado desde la raíz con `npm run dev:api` y `npm run dev:web`.
+
+## 4. Pruebas
+Para ejecutar las pruebas del backend:
+```bash
 npm test
 ```
 

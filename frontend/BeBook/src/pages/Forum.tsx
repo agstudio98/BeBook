@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, MessageSquare, Plus, Filter, User, Clock, ChevronRight, Hash } from 'lucide-react';
+import { Search, MessageSquare, Plus, User, Clock, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import API from '../api/axios';
@@ -47,6 +47,7 @@ export const Forum: React.FC = () => {
   
   /** @state {boolean} loading - Loading state for the topics list. */
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   
   /** @state {string} keyword - Search term for filtering topics by title or content. */
   const [keyword, setKeyword] = useState('');
@@ -72,10 +73,13 @@ export const Forum: React.FC = () => {
   const fetchTopics = async () => {
     try {
       setLoading(true);
-      const { data } = await API.get(`/forum/topics?keyword=${keyword}&category=${category}`);
+      const { data } = await API.get('/forum/topics', { params: { keyword: keyword.trim(), category } });
+      if (!Array.isArray(data)) throw new Error('La respuesta del foro no es válida');
       setTopics(data);
+      setLoadError(false);
     } catch (error) {
       console.error("Error fetching topics", error);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -83,10 +87,14 @@ export const Forum: React.FC = () => {
 
   /** Debounced fetch effect to avoid excessive API calls during typing. */
   useEffect(() => {
+    let active = true;
     const delayDebounceFn = setTimeout(() => {
-      fetchTopics();
+      if (active) fetchTopics();
     }, 500);
-    return () => clearTimeout(delayDebounceFn);
+    return () => {
+      active = false;
+      clearTimeout(delayDebounceFn);
+    };
   }, [keyword, category]);
 
   /**
@@ -108,6 +116,7 @@ export const Forum: React.FC = () => {
       setDialog({ isOpen: true, title: t('FORUM.SUCCESS_TITLE'), message: t('FORUM.CREATE_MODAL.SUCCESS'), type: 'success' });
     } catch (error) {
       console.error("Error creating topic", error);
+      setDialog({ isOpen: true, title: t('FORUM.ERROR_TITLE'), message: t('FORUM.CREATE_MODAL.ERROR'), type: 'alert' });
     }
   };
 
@@ -207,7 +216,7 @@ export const Forum: React.FC = () => {
                         <h3 className="text-2xl font-heading italic group-hover:text-light-primary transition-colors">{topic.title}</h3>
                         <div className="flex items-center gap-4 opacity-50">
                           <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest">
-                            <User size={12} /> {topic.user.name}
+                            <User size={12} /> {topic.user?.name || 'Usuario'}
                           </div>
                         </div>
                       </div>
@@ -231,7 +240,13 @@ export const Forum: React.FC = () => {
             )}
 
             {/* Empty State Feedback */}
-            {!loading && topics.length === 0 && (
+            {!loading && loadError && (
+              <div className="py-20 text-center text-red-600 italic">
+                <p>{t('FORUM.LOAD_ERROR')}</p>
+                <button onClick={fetchTopics} className="mt-4 underline">{t('FORUM.RETRY')}</button>
+              </div>
+            )}
+            {!loading && !loadError && topics.length === 0 && (
               <div className="py-20 text-center opacity-30 italic">
                 <MessageSquare size={48} className="mx-auto mb-4" />
                 <p>{t('FORUM.NOT_FOUND')}</p>
