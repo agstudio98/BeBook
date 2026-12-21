@@ -3,6 +3,8 @@ const generateToken = require('../utils/generateToken');
 const asyncHandler = require('../middleware/asyncHandler');
 const { logActivity } = require('./activityController');
 const { OAuth2Client } = require('google-auth-library');
+const crypto = require('crypto');
+const { sendVerificationCode } = require('../services/emailService');
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -17,7 +19,11 @@ const googleAuth = asyncHandler(async (req, res) => {
   });
 
   const payload = ticket.getPayload();
-  const { sub: googleId, email: rawEmail, name, picture: avatar } = payload;
+  const { sub: googleId, email: rawEmail, name, picture: avatar, email_verified: emailVerified } = payload;
+  if (!emailVerified || !rawEmail) {
+    res.status(401);
+    throw new Error('Google no confirmó la dirección de correo');
+  }
   const email = rawEmail.toLowerCase();
 
   let user = await User.findOne({ email });
@@ -25,11 +31,12 @@ const googleAuth = asyncHandler(async (req, res) => {
   if (user) {
     if (!user.googleId) {
       user.googleId = googleId;
+      user.emailVerified = true;
       if (!user.avatar) user.avatar = avatar;
       await user.save();
     }
   } else {
-    user = await User.create({ name, email, googleId, avatar });
+    user = await User.create({ name, email, googleId, avatar, emailVerified: true });
   }
 
   res.json(formatUserResponse(user));
@@ -45,6 +52,10 @@ const authUser = asyncHandler(async (req, res) => {
   const user = await User.findOne({ email });
 
   if (user && (await user.matchPassword(password))) {
+    if (!user.emailVerified) {
+      res.status(403);
+      throw new Error('Confirma tu correo antes de iniciar sesión');
+    }
     res.json(formatUserResponse(user));
   } else {
     res.status(401);
@@ -58,6 +69,11 @@ const authUser = asyncHandler(async (req, res) => {
 const registerUser = asyncHandler(async (req, res) => {
   const { name, password } = req.body;
   const email = req.body.email ? req.body.email.toLowerCase() : '';
+
+  if (!/^\S+@\S+\.\S+$/.test(email) || !name?.trim() || typeof password !== 'string' || password.length < 10) {
+    res.status(400);
+    throw new Error('Ingresa un correo válido, nombre y contraseña de al menos 10 caracteres');
+  }
   
   const userExists = await User.findOne({ email });
 
@@ -66,8 +82,46 @@ const registerUser = asyncHandler(async (req, res) => {
     throw new Error('El usuario ya existe');
   }
 
-  const user = await User.create({ name, email, password });
-  res.status(201).json(formatUserResponse(user));
+  const code = crypto.randomInt(100000, 1000000).toString();
+  const user = await User.create({
+    name: name.trim(), email, password, emailVerified: false,
+    emailVerificationCodeHash: crypto.createHash('sha256').update(code).digest('hex'),
+    emailVerificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    emailVerificationAttempts: 0,
+  });
+  try {
+    await sendVerificationCode(email, code);
+  } catch (error) {
+    await User.deleteOne({ _id: user._id });
+    throw error;
+  }
+  res.status(201).json({ message: 'Código enviado. Ingrésalo para confirmar tu cuenta.', requiresEmailVerification: true });
+});
+
+const verifyEmail = asyncHandler(async (req, res) => {
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
+  if (!/^\S+@\S+\.\S+$/.test(email) || !/^\d{6}$/.test(code)) {
+    res.status(400);
+    throw new Error('Correo o código inválido');
+  }
+  const user = await User.findOne({ email }).select('+emailVerificationCodeHash +emailVerificationExpiresAt +emailVerificationAttempts');
+  if (!user || user.emailVerified || !user.emailVerificationCodeHash || user.emailVerificationExpiresAt < new Date() || user.emailVerificationAttempts >= 5) {
+    res.status(400);
+    throw new Error('El código venció o no es válido. Regístrate nuevamente para recibir otro.');
+  }
+  const submittedHash = crypto.createHash('sha256').update(code).digest('hex');
+  if (submittedHash !== user.emailVerificationCodeHash) {
+    user.emailVerificationAttempts += 1;
+    await user.save();
+    res.status(400);
+    throw new Error('Código incorrecto');
+  }
+  user.emailVerified = true;
+  user.emailVerificationCodeHash = undefined;
+  user.emailVerificationExpiresAt = undefined;
+  await user.save();
+  res.json({ message: 'Correo confirmado. Ya puedes iniciar sesión.' });
 });
 
 /**
@@ -105,7 +159,6 @@ const updateUserProfile = asyncHandler(async (req, res) => {
   }
 
   user.name = req.body.name || user.name;
-  user.email = req.body.email ? req.body.email.toLowerCase() : user.email;
   user.avatar = req.body.avatar || user.avatar;
   
   if (req.body.password) {
@@ -217,6 +270,6 @@ const formatUserResponse = (user) => ({
 });
 
 module.exports = { 
-  authUser, registerUser, getUserProfile, updateUserProfile, 
+  authUser, registerUser, verifyEmail, getUserProfile, updateUserProfile,
   googleAuth, addPaymentMethod, updatePaymentMethod, deletePaymentMethod 
 };

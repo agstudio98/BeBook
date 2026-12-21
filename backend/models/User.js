@@ -60,6 +60,10 @@ const userSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true },
     password: { type: String },
     googleId: { type: String },
+    emailVerified: { type: Boolean, default: false },
+    emailVerificationCodeHash: { type: String, select: false },
+    emailVerificationExpiresAt: { type: Date, select: false },
+    emailVerificationAttempts: { type: Number, default: 0, select: false },
     avatar: { type: String, default: '' },
     isAdmin: { type: Boolean, required: true, default: false },
     readingStats: {

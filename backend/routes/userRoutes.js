@@ -3,6 +3,7 @@ const router = express.Router();
 const { 
   authUser, 
   registerUser, 
+  verifyEmail,
   getUserProfile, 
   updateUserProfile,
   googleAuth,
@@ -23,6 +24,7 @@ router.use((req, res, next) => {
 router.post('/login', authUser);
 router.post('/google', googleAuth);
 router.post('/', registerUser);
+router.post('/verify-email', verifyEmail);
 
 // Payment Routes (Must be before /profile to avoid conflicts if needed, though they are distinct paths)
 router.post('/payments', protect, addPaymentMethod);

@@ -16,6 +16,7 @@ import API from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import CustomDialog from '../../components/CustomDialog';
 import { useNavigate } from 'react-router-dom';
+import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 
 /**
  * User Component
@@ -49,6 +50,8 @@ export const User: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   /** @type {[string|null, Function]} Stores success messages for display in the UI. */
   const [success, setSuccess] = useState<string | null>(null);
+  const [requiresVerification, setRequiresVerification] = useState(false);
+  const [verificationCode, setVerificationCode] = useState('');
 
   // --- Form Field States ---
   const [name, setName] = useState('');
@@ -145,6 +148,14 @@ export const User: React.FC = () => {
     setSuccess(null);
 
     try {
+      if (requiresVerification) {
+        await API.post('/users/verify-email', { email, code: verificationCode });
+        setRequiresVerification(false);
+        setIsLogin(true);
+        setVerificationCode('');
+        setSuccess('Correo confirmado. Ya puedes iniciar sesión.');
+        return;
+      }
       if (isLogin) {
         // --- Login Logic ---
         const { data } = await API.post('/users/login', { email, password });
@@ -159,14 +170,29 @@ export const User: React.FC = () => {
           setLoading(false);
           return;
         }
-        const { data } = await API.post('/users', { name, email, password });
-        setSuccess(`${t('AUTH.JOIN_RESERVE')}, ${data.name}!`);
-        login(data); // Automatically log in the new user
-        setTimeout(() => navigate('/'), 1500);
+        await API.post('/users', { name, email, password });
+        setRequiresVerification(true);
+        setVerificationCode('');
+        setSuccess('Te enviamos un código de seis dígitos. Ingrésalo para confirmar tu correo.');
       }
     } catch (err: any) {
       // Extract error message from server response or default to generic error
       setError(err.response?.data?.message || 'Error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSuccess = async (credential?: string) => {
+    if (!credential) return setError('Google no devolvió una credencial válida.');
+    setLoading(true);
+    setError(null);
+    try {
+      const { data } = await API.post('/users/google', { credential });
+      login(data);
+      navigate('/');
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'No se pudo iniciar sesión con Google.');
     } finally {
       setLoading(false);
     }
@@ -238,7 +264,7 @@ export const User: React.FC = () => {
           </AnimatePresence>
 
           <form className="space-y-6" onSubmit={handleSubmit}>
-            <AnimatePresence mode="wait">
+            {!requiresVerification && <AnimatePresence mode="wait">
               {!isLogin && (
                 <motion.div
                   key="name-field"
@@ -261,9 +287,9 @@ export const User: React.FC = () => {
                   </div>
                 </motion.div>
               )}
-            </AnimatePresence>
+            </AnimatePresence>}
 
-            <div className="space-y-2">
+            {!requiresVerification && <div className="space-y-2">
               <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2">{t('AUTH.EMAIL')}</label>
               <div className="relative group">
                 <Mail className="absolute left-4 top-1/2 -translate-y-1/2 opacity-30 group-focus-within:text-light-primary transition-colors" size={18} />
@@ -276,9 +302,16 @@ export const User: React.FC = () => {
                   className="w-full bg-light-accent border-none rounded-2xl py-4 pl-12 pr-4 focus:ring-2 ring-light-primary/20 transition-all font-body italic text-light-text"
                 />
               </div>
-            </div>
+            </div>}
 
-            <div className="space-y-2">
+            {requiresVerification && (
+              <div className="space-y-2">
+                <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2">Código de verificación</label>
+                <input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" required value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" className="w-full bg-light-accent rounded-2xl py-4 px-5 tracking-[.5em] text-center" />
+              </div>
+            )}
+
+            {!requiresVerification && <div className="space-y-2">
               <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2">{t('AUTH.PASSWORD')}</label>
               <div className="relative group">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 opacity-30 group-focus-within:text-light-primary transition-colors" size={18} />
@@ -332,7 +365,7 @@ export const User: React.FC = () => {
                   </div>
                 </div>
               )}
-            </div>
+            </div>}
 
             <button 
               disabled={loading}
@@ -342,12 +375,20 @@ export const User: React.FC = () => {
                 <Loader2 size={16} className="animate-spin" />
               ) : (
                 <>
-                  {isLogin ? t('AUTH.LOGIN_BTN') : t('AUTH.REGISTER_BTN')}
+              {requiresVerification ? 'Confirmar correo' : isLogin ? t('AUTH.LOGIN_BTN') : t('AUTH.REGISTER_BTN')}
                   <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
                 </>
               )}
             </button>
           </form>
+
+          {import.meta.env.VITE_GOOGLE_CLIENT_ID && !requiresVerification && (
+            <div className="mt-6 flex justify-center">
+              <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+                <GoogleLogin onSuccess={(response) => handleGoogleSuccess(response.credential)} onError={() => setError('No se pudo abrir Google.')} />
+              </GoogleOAuthProvider>
+            </div>
+          )}
 
           <div className="mt-10 text-center">
             <a href="#" className="text-[10px] font-bold uppercase tracking-[.3em] opacity-30 hover:opacity-100 transition-opacity">
