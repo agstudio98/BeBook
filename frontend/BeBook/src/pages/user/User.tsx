@@ -18,6 +18,8 @@ import CustomDialog from '../../components/CustomDialog';
 import { useNavigate } from 'react-router-dom';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 
+const GOOGLE_CLIENT_ID = '179075373398-m4luve9oitf58ldl8ldu1ff84mk993b2.apps.googleusercontent.com';
+
 /**
  * User Component
  * 
@@ -382,9 +384,9 @@ export const User: React.FC = () => {
             </button>
           </form>
 
-          {import.meta.env.VITE_GOOGLE_CLIENT_ID && !requiresVerification && (
+          {!requiresVerification && (
             <div className="mt-6 flex justify-center">
-              <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+              <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
                 <GoogleLogin onSuccess={(response) => handleGoogleSuccess(response.credential)} onError={() => setError('No se pudo abrir Google.')} />
               </GoogleOAuthProvider>
             </div>

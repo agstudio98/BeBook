@@ -6,7 +6,8 @@ const { OAuth2Client } = require('google-auth-library');
 const crypto = require('crypto');
 const { sendVerificationCode } = require('../services/emailService');
 
-const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const GOOGLE_CLIENT_ID = '179075373398-m4luve9oitf58ldl8ldu1ff84mk993b2.apps.googleusercontent.com';
+const client = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 /**
  * @desc    Auth user with Google
@@ -15,7 +16,7 @@ const googleAuth = asyncHandler(async (req, res) => {
   const { credential } = req.body;
   const ticket = await client.verifyIdToken({
     idToken: credential,
-    audience: process.env.GOOGLE_CLIENT_ID,
+    audience: GOOGLE_CLIENT_ID,
   });
 
   const payload = ticket.getPayload();
