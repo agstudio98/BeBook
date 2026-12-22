@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { sendVerificationCode } = require('../services/emailService');
 
 const GOOGLE_CLIENT_ID = '179075373398-m4luve9oitf58ldl8ldu1ff84mk993b2.apps.googleusercontent.com';
+const ADMIN_EMAIL = 'agustinnicolasgallardorios@gmail.com';
 const client = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 /**
@@ -30,14 +31,19 @@ const googleAuth = asyncHandler(async (req, res) => {
   let user = await User.findOne({ email });
 
   if (user) {
+    if (email === ADMIN_EMAIL && !user.isAdmin) {
+      user.isAdmin = true;
+    }
     if (!user.googleId) {
       user.googleId = googleId;
       user.emailVerified = true;
       if (!user.avatar) user.avatar = avatar;
+    }
+    if (user.isModified()) {
       await user.save();
     }
   } else {
-    user = await User.create({ name, pseudonym: name, email, googleId, avatar, emailVerified: true });
+    user = await User.create({ name, pseudonym: name, email, googleId, avatar, emailVerified: true, isAdmin: email === ADMIN_EMAIL });
   }
 
   res.json(formatUserResponse(user));
@@ -56,6 +62,10 @@ const authUser = asyncHandler(async (req, res) => {
     if (!user.emailVerified) {
       res.status(403);
       throw new Error('Confirma tu correo antes de iniciar sesión');
+    }
+    if (email === ADMIN_EMAIL && !user.isAdmin) {
+      user.isAdmin = true;
+      await user.save();
     }
     res.json(formatUserResponse(user));
   } else {
