@@ -1,45 +1,22 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, Plus, Store } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Plus, X } from 'lucide-react';
 
-type Listing = { id: string; title: string; price: number; image: string; url: string; source: string };
-const storageKey = 'bebook-community-listings';
-
-export default function MarketplaceSection() {
-  const [market, setMarket] = useState<Listing[]>([]);
-  const [listings, setListings] = useState<Listing[]>(() => {
-    try { return JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch { return []; }
-  });
-  const [title, setTitle] = useState('');
-  const [price, setPrice] = useState('');
-  const [image, setImage] = useState('');
-  const [error, setError] = useState('');
-
+export type MarketplaceProduct = { _id: string; name: string; price: number; image: string; url: string; source: 'Mercado Libre' | 'Comunidad BeBook' };
+export function useMarketplaceProducts() {
+  const [products, setProducts] = useState<MarketplaceProduct[]>([]);
   useEffect(() => {
     let active = true;
-    fetch('https://api.mercadolibre.com/sites/MLA/search?q=libros&limit=8')
-      .then(r => { if (!r.ok) throw new Error('Mercado Libre no está disponible'); return r.json(); })
-      .then(data => active && setMarket((data.results || []).map((p: any) => ({ id: `ml-${p.id}`, title: p.title, price: p.price, image: p.thumbnail, url: p.permalink, source: 'Mercado Libre' }))))
-      .catch(() => active && setError('No se pudieron cargar publicaciones de Mercado Libre.'));
+    fetch('https://api.mercadolibre.com/sites/MLA/search?q=libros&limit=8').then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(data => { if (active) setProducts((data.results || []).map((p: any) => ({ _id: `ml-${p.id}`, name: p.title, price: p.price, image: p.thumbnail, url: p.permalink, source: 'Mercado Libre' as const }))); })
+      .catch(() => { if (active) setProducts([]); });
     return () => { active = false; };
   }, []);
-
-  const publish = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!title.trim() || Number(price) <= 0) return;
-    const next = [{ id: `local-${Date.now()}`, title: title.trim(), price: Number(price), image: image.trim() || 'https://placehold.co/600x800?text=BeBook', url: '', source: 'Comunidad BeBook' }, ...listings];
-    setListings(next); localStorage.setItem(storageKey, JSON.stringify(next));
-    setTitle(''); setPrice(''); setImage('');
-  };
-  const card = (p: Listing) => <article key={p.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
-    <img src={p.image} alt="" className="h-48 w-full object-cover" />
-    <div className="p-4"><p className="text-xs uppercase tracking-wider opacity-50">{p.source}</p><h3 className="mt-2 line-clamp-2 min-h-10">{p.title}</h3><p className="mt-3 text-xl font-semibold">{new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(p.price)}</p>
-    {p.url && <a href={p.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 text-sm underline">Ver en Mercado Libre <ExternalLink size={14} /></a>}</div>
-  </article>;
-  return <section className="mt-20 border-t border-light-primary/10 pt-12">
-    <div className="mb-8 flex items-center gap-3"><Store size={22} /><div><p className="text-[10px] font-bold uppercase tracking-[.3em] opacity-50">Más publicaciones</p><h2 className="text-3xl font-heading italic">Mercado Libre y comunidad</h2></div></div>
-    <div className="grid gap-8 lg:grid-cols-[1fr_320px]"><div><h3 className="mb-4 text-sm font-bold uppercase tracking-widest">Libros en Mercado Libre</h3>{error && <p className="mb-3 text-sm text-amber-700">{error}</p>}<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{market.map(card)}</div>
-      <h3 className="mb-4 mt-10 text-sm font-bold uppercase tracking-widest">Publicaciones de la comunidad</h3><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{listings.length ? listings.map(card) : <p className="text-sm opacity-60">Todavía no hay productos publicados.</p>}</div></div>
-      <form onSubmit={publish} className="h-fit rounded-2xl border border-light-primary/10 bg-white p-6"><h3 className="mb-5 flex items-center gap-2 font-semibold"><Plus size={18} /> Subir producto</h3><label className="mb-3 block text-xs font-semibold">Nombre<input required value={title} onChange={e => setTitle(e.target.value)} className="mt-1 w-full rounded-lg border p-3 text-sm" /></label><label className="mb-3 block text-xs font-semibold">Precio (ARS)<input required type="number" min="1" value={price} onChange={e => setPrice(e.target.value)} className="mt-1 w-full rounded-lg border p-3 text-sm" /></label><label className="mb-4 block text-xs font-semibold">URL de imagen (opcional)<input value={image} onChange={e => setImage(e.target.value)} className="mt-1 w-full rounded-lg border p-3 text-sm" /></label><button className="w-full rounded-xl bg-light-primary px-4 py-3 text-xs font-bold uppercase tracking-widest text-white">Publicar</button><p className="mt-3 text-[11px] opacity-50">La publicación se guarda en este navegador.</p></form>
-    </div>
-  </section>;
+  return products;
+}
+export default function MarketplaceSection({ onPublish }: { onPublish: (product: MarketplaceProduct) => void }) {
+  const [open, setOpen] = useState(false); const [name, setName] = useState(''); const [price, setPrice] = useState(''); const [image, setImage] = useState('');
+  const publish = (e: React.FormEvent) => { e.preventDefault(); if (!name.trim() || Number(price) < 1) return; onPublish({ _id: `local-${Date.now()}`, name: name.trim(), price: Number(price), image: image.trim() || 'https://placehold.co/600x800?text=BeBook', url: '', source: 'Comunidad BeBook' }); setName(''); setPrice(''); setImage(''); setOpen(false); };
+  return <><button onClick={() => setOpen(true)} aria-label="Subir producto" title="Subir producto" className="fixed bottom-7 right-7 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-light-primary text-white shadow-xl transition-transform hover:scale-105"><Plus size={26} /></button>
+    <AnimatePresence>{open && <motion.div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)}><motion.form onSubmit={publish} onClick={e => e.stopPropagation()} initial={{ opacity: 0, y: 12, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} className="relative w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl"><button type="button" onClick={() => setOpen(false)} aria-label="Cerrar" className="absolute right-5 top-5 rounded-full p-2 hover:bg-gray-100"><X size={20} /></button><p className="text-xs font-bold uppercase tracking-[.25em] opacity-50">Comunidad BeBook</p><h2 className="mb-6 mt-2 text-3xl font-heading italic">Subir producto</h2><label className="mb-4 block text-sm">Nombre<input required value={name} onChange={e => setName(e.target.value)} className="mt-1 w-full rounded-xl border p-3" /></label><label className="mb-4 block text-sm">Precio (ARS)<input required type="number" min="1" value={price} onChange={e => setPrice(e.target.value)} className="mt-1 w-full rounded-xl border p-3" /></label><label className="mb-6 block text-sm">Imagen (URL opcional)<input value={image} onChange={e => setImage(e.target.value)} className="mt-1 w-full rounded-xl border p-3" /></label><button className="w-full rounded-xl bg-light-primary p-4 text-xs font-bold uppercase tracking-widest text-white">Publicar producto</button><p className="mt-3 text-xs opacity-50">Se guarda en este navegador.</p></motion.form></motion.div>}</AnimatePresence></>;
 }
