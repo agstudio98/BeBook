@@ -23,7 +23,7 @@ jobs:
           accept-android-sdk-licenses: true
           packages: platform-tools
       - name: Install Capacitor
-        run: npm install --no-save --package-lock=false --legacy-peer-deps --workspace=bebook-web @capacitor/core@9.2.0 @capacitor/cli@9.2.0 @capacitor/android@9.2.0 react-is
+        run: npm install --no-save --package-lock=false --legacy-peer-deps @capacitor/core@9.2.0 @capacitor/cli@9.2.0 @capacitor/android@9.2.0 react-is
       - name: Build web app
         working-directory: frontend/BeBook
         env:
