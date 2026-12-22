@@ -25,7 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import API from '../../api/axios';
 import CommentSection from '../../components/CommentSection';
 import { translateProductName, translateProductDescription } from '../../utils/translate';
-import MarketplaceSection, { useMarketplaceProducts, type MarketplaceProduct } from './MarketplaceSection';
+import ProductUploadModal, { type UserProduct } from './ProductUploadModal';
 
 /**
  * Product Interface
@@ -44,8 +44,8 @@ interface Product {
   pdfUrl?: string;
   rating: number;
   numReviews: number;
-  marketUrl?: string;
-  source?: string;
+  tags?: string[];
+  isUserSubmitted?: boolean;
 }
 
 /** Decorative, inline SVG cover used in place of remote product photography. */
@@ -129,10 +129,15 @@ export const Catalog: React.FC = () => {
   
   /** @state {Product | null} selectedProduct - Product currently displayed in the detail modal. */
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const marketProducts = useMarketplaceProducts();
-  const [communityProducts, setCommunityProducts] = useState<MarketplaceProduct[]>(() => { try { return JSON.parse(localStorage.getItem('bebook-community-listings') || '[]'); } catch { return []; } });
-  const catalogProducts: Product[] = [...products, ...[...marketProducts, ...communityProducts].map(p => ({ _id: p._id, name: p.name, author: p.source, image: p.image, description: p.name, category: 'Libros', type: 'Producto' as const, price: p.price, isFree: false, rating: 0, numReviews: 0, marketUrl: p.url, source: p.source }))];
-  const publishCommunityProduct = (item: MarketplaceProduct) => { const next = [item, ...communityProducts]; setCommunityProducts(next); localStorage.setItem('bebook-community-listings', JSON.stringify(next)); };
+  const [communityProducts, setCommunityProducts] = useState<UserProduct[]>(() => { try { return JSON.parse(localStorage.getItem('bebook-user-products') || '[]'); } catch { return []; } });
+  const catalogProducts: Product[] = [...products, ...communityProducts].filter(product => {
+    const normalizedKeyword = keyword.trim().toLocaleLowerCase();
+    const matchesKeyword = !normalizedKeyword || [product.name, product.author, product.description, ...(product.tags || [])].some(value => value.toLocaleLowerCase().includes(normalizedKeyword));
+    const matchesType = activeType === 'Todos' || product.type === activeType;
+    const matchesCategory = activeCategory === 'Todas' || product.category === activeCategory;
+    return matchesKeyword && matchesType && matchesCategory;
+  });
+  const publishCommunityProduct = (item: UserProduct) => { try { const next = [item, ...communityProducts]; localStorage.setItem('bebook-user-products', JSON.stringify(next)); setCommunityProducts(next); return true; } catch { return false; } };
 
   // --- Purchase State Management ---
   /** @state {boolean} showConfirm - Visibility of the purchase confirmation modal. */
@@ -298,7 +303,7 @@ export const Catalog: React.FC = () => {
           >
             <span className="text-[10px] font-bold tracking-[.4em] uppercase text-light-primary block mb-2">{t('CATALOG.SUBTITLE')}</span>
             <h2 className="text-6xl md:text-7xl font-heading italic tracking-tighter">{t('CATALOG.TITLE')}</h2>
-            <p className="mt-4 text-xs font-bold uppercase tracking-widest opacity-40">{t('CATALOG.FOUND_COUNT', { count: total })}</p>
+            <p className="mt-4 text-xs font-bold uppercase tracking-widest opacity-40">{t('CATALOG.FOUND_COUNT', { count: total + communityProducts.length })}</p>
           </motion.div>
 
           <motion.div 
@@ -327,7 +332,7 @@ export const Catalog: React.FC = () => {
                 className="w-full sm:w-64 appearance-none bg-white border border-light-primary/10 rounded-2xl py-4 pl-12 pr-10 focus:ring-2 ring-light-primary/20 transition-all font-body italic cursor-pointer"
               >
                 <option value="Todas">{t('CATALOG.ALL_GENRES')}</option>
-                {categories.map(cat => (
+                {[...new Set([...categories, ...communityProducts.map(product => product.category)])].map(cat => (
                   <option key={cat} value={cat}>{t(`DATA.CATEGORIES.${cat}`, cat)}</option>
                 ))}
               </select>
@@ -372,15 +377,15 @@ export const Catalog: React.FC = () => {
                   exit={{ opacity: 0, scale: 0.9 }}
                   whileHover={{ y: -10 }}
                   className="group cursor-pointer"
-                  onClick={() => product.marketUrl ? window.open(product.marketUrl, '_blank', 'noopener,noreferrer') : setSelectedProduct(product)}
+                  onClick={() => setSelectedProduct(product)}
                 >
                   {/* Product Card Image & Hover Actions */}
                   <div className="relative aspect-[3/4] overflow-hidden rounded-[2rem] shadow-2xl bg-white">
-                    {product.source ? <img src={product.image} alt={product.name} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : <ProductCover type={product.type} name={translateProductName(product.name, t, i18n.language)} className="grayscale group-hover:grayscale-0 transition-all duration-700 ease-in-out" />}
+                    {product.isUserSubmitted ? <img src={product.image} alt={product.name} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : <ProductCover type={product.type} name={translateProductName(product.name, t, i18n.language)} className="grayscale group-hover:grayscale-0 transition-all duration-700 ease-in-out" />}
                     
                     {/* Price/Free Badge */}
                     <div className="absolute top-6 right-6 flex flex-col gap-2">
-                      {product.source && <span className="rounded-full bg-white/90 px-3 py-2 text-[9px] font-bold uppercase tracking-widest text-black">{product.source}</span>}
+                      {product.isUserSubmitted && <span className="rounded-full bg-white/90 px-3 py-2 text-[9px] font-bold uppercase tracking-widest text-black">Comunidad</span>}
                       <span className={`px-4 py-2 rounded-full text-[9px] font-bold uppercase tracking-widest backdrop-blur-md border ${
                         product.isFree 
                         ? 'bg-light-primary/20 text-light-primary border-light-primary/20' 
@@ -395,8 +400,7 @@ export const Catalog: React.FC = () => {
                        <button 
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (product.marketUrl) window.open(product.marketUrl, '_blank', 'noopener,noreferrer');
-                          else addToCart(product);
+                          addToCart(product);
                         }}
                         className={`p-4 rounded-full transition-all duration-500 hover:scale-110 ${
                           cartItems.find(i => i._id === product._id) 
@@ -419,6 +423,7 @@ export const Catalog: React.FC = () => {
                     </span>
                     <h3 className="text-xl font-heading italic truncate">{translateProductName(product.name, t, i18n.language)}</h3>
                     <p className="text-xs font-bold tracking-widest uppercase opacity-60 truncate">{product.author}</p>
+                    {product.tags?.length ? <div className="mt-2 flex flex-wrap gap-1">{product.tags.map(tag => <span key={tag} className="rounded-full bg-light-primary/10 px-2 py-1 text-[9px] font-semibold">#{tag}</span>)}</div> : null}
                   </div>
                 </motion.div>
               ))}
@@ -513,7 +518,7 @@ export const Catalog: React.FC = () => {
 
               {/* Product Image Section */}
               <div className="w-full md:w-1/2 h-64 md:h-auto overflow-hidden">
-                <ProductCover type={selectedProduct.type} name={translateProductName(selectedProduct.name, t, i18n.language)} />
+                {selectedProduct.isUserSubmitted ? <img src={selectedProduct.image} alt={selectedProduct.name} className="h-full w-full object-cover" /> : <ProductCover type={selectedProduct.type} name={translateProductName(selectedProduct.name, t, i18n.language)} />}
               </div>
 
               {/* Product Content Section */}
@@ -671,7 +676,7 @@ export const Catalog: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
-      <MarketplaceSection onPublish={publishCommunityProduct} />
+      <ProductUploadModal onPublish={publishCommunityProduct} />
     </section>
   );
 };
