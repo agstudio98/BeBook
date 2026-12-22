@@ -218,7 +218,7 @@
     "TABS": {
       "GENERAL": "General",
       "BOOKINGS": "My Bookings",
-      "MEMBERSHIP": "Subscription",
+      "MEMBERSHIP": "Payments",
       "HISTORY": "History",
       "STATS": "Statistics",
       "SECURITY": "Security"
@@ -247,8 +247,12 @@
       "UPDATE_BTN": "Update Security"
     },
     "MEMBERSHIP": {
-      "TITLE": "Subscription & Payments",
-      "SUBTITLE": "Manage your plans, promotions and payment methods.",
+      "TITLE": "Book payments",
+      "SUBTITLE": "Choose how to pay when you buy a book.",
+      "PAYMENT_INFO": "You do not need to save a card or link an account in BeBook. Payment starts when you buy a book.",
+      "CHECKOUT_TITLE": "Secure Mercado Pago checkout",
+      "CHECKOUT_INFO": "When you continue with a purchase, you will go to Mercado Pago to complete payment. Available methods for that transaction, such as Mercado Pago balance, Visa, or Mastercard, will appear there. BeBook does not receive or store your card details.",
+      "BROWSE_BOOKS": "Browse books to buy",
       "VIEW_METHODS": "View my methods",
       "VIEW_PLANS": "View available plans",
       "MY_METHODS": "My Cards & Accounts",

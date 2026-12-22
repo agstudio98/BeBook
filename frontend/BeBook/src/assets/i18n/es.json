@@ -218,7 +218,7 @@
     "TABS": {
       "GENERAL": "General",
       "BOOKINGS": "Mis Turnos",
-      "MEMBERSHIP": "Suscripción",
+      "MEMBERSHIP": "Pagos",
       "HISTORY": "Historial",
       "STATS": "Estadísticas",
       "SECURITY": "Seguridad"
@@ -247,8 +247,12 @@
       "UPDATE_BTN": "Actualizar Seguridad"
     },
     "MEMBERSHIP": {
-      "TITLE": "Suscripción y Pagos",
-      "SUBTITLE": "Gestiona tus planes, promociones y métodos de pago.",
+      "TITLE": "Pagos de libros",
+      "SUBTITLE": "Elegí cómo pagar cuando compres un libro.",
+      "PAYMENT_INFO": "No necesitás guardar una tarjeta ni vincular una cuenta en BeBook. El pago se inicia al comprar un libro.",
+      "CHECKOUT_TITLE": "Checkout seguro de Mercado Pago",
+      "CHECKOUT_INFO": "Al continuar con la compra, vas a Mercado Pago para completar el pago. Allí se mostrarán los medios disponibles para esa operación, como saldo de Mercado Pago, Visa o Mastercard. BeBook no recibe ni guarda datos de tu tarjeta.",
+      "BROWSE_BOOKS": "Ver libros para comprar",
       "VIEW_METHODS": "Ver mis métodos",
       "VIEW_PLANS": "Ver planes disponibles",
       "MY_METHODS": "Mis Tarjetas y Cuentas",
