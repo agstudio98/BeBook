@@ -1,7 +1,9 @@
 const Order = require('../models/Order');
 const User = require('../models/User');
+const Product = require('../models/Product');
 const asyncHandler = require('../middleware/asyncHandler');
 const { logActivity } = require('./activityController');
+const { createPreference, getPayment, verifyWebhookSignature } = require('../services/mercadoPagoService');
 
 /**
  * @desc    Get logged in user orders
@@ -24,51 +26,90 @@ const getMyOrders = asyncHandler(async (req, res) => {
  * @param {import('express').Response} res - Express response object.
  */
 const addOrderItems = asyncHandler(async (req, res) => {
-  const {
-    orderItems,
-    shippingAddress,
-    paymentMethod,
-    totalPrice,
-  } = req.body;
-  const userId = req.user._id;
-
-  const user = await User.findById(userId);
-
-  if (!user || !user.paymentMethods || user.paymentMethods.length === 0) {
-    res.status(400);
-    throw new Error('No tienes un método de pago configurado.');
+  const requestedItems = req.body?.orderItems;
+  if (!Array.isArray(requestedItems) || requestedItems.length < 1 || requestedItems.length > 20) {
+    res.status(400); throw new Error('La orden debe tener entre 1 y 20 productos.');
   }
-
-  if (!orderItems || orderItems.length === 0) {
-    res.status(400);
-    throw new Error('No hay productos en la orden');
+  const normalizedItems = requestedItems.map(item => ({ productId: String(item?.product || ''), qty: Number(item?.qty) }));
+  if (normalizedItems.some(item => !/^[a-f\d]{24}$/i.test(item.productId) || !Number.isInteger(item.qty) || item.qty < 1 || item.qty > 10)) {
+    res.status(400); throw new Error('La lista de productos o cantidades no es válida.');
   }
-
-  const order = new Order({
-    orderItems,
-    user: userId,
-    shippingAddress,
-    paymentMethod,
-    totalPrice,
-    isPaid: true, // Simulation: assume paid if payment method exists
-    paidAt: Date.now()
+  const productIds = [...new Set(normalizedItems.map(item => item.productId))];
+  const products = await Product.find({ _id: { $in: productIds } });
+  if (products.length !== productIds.length) { res.status(404); throw new Error('Uno de los productos ya no está disponible.'); }
+  const productMap = new Map(products.map(product => [product._id.toString(), product]));
+  const orderItems = normalizedItems.map(({ productId, qty }) => {
+    const product = productMap.get(productId);
+    if (product.isFree || !Number.isFinite(product.price) || product.price <= 0) {
+      res.status(400); throw new Error('La orden contiene un producto que no requiere un pago válido.');
+    }
+    if (product.countInStock < qty) { res.status(409); throw new Error(`${product.name} ya no tiene stock suficiente.`); }
+    return { product: product._id, name: product.name, image: product.image, qty, price: product.price };
   });
+  const totalPrice = Number(orderItems.reduce((total, item) => total + item.price * item.qty, 0).toFixed(2));
+  if (!Number.isFinite(totalPrice) || totalPrice <= 0) { res.status(400); throw new Error('El importe de la orden no es válido.'); }
+  const rawAddress = req.body?.shippingAddress || {};
+  const shippingAddress = Object.fromEntries(['address', 'city', 'state', 'postalCode', 'country'].map(key => [key, typeof rawAddress[key] === 'string' ? rawAddress[key].trim() : '']));
+  if (shippingAddress.address.length < 5 || shippingAddress.address.length > 120 || shippingAddress.city.length < 2 || shippingAddress.city.length > 80 || shippingAddress.state.length < 2 || shippingAddress.state.length > 80 || shippingAddress.postalCode.length < 3 || shippingAddress.postalCode.length > 20 || shippingAddress.country.length < 2 || shippingAddress.country.length > 80) {
+    res.status(400); throw new Error('Completá una dirección de entrega válida antes de pagar.');
+  }
+  const user = await User.findById(req.user._id);
+  if (!user) { res.status(404); throw new Error('Usuario no encontrado.'); }
+  const order = await Order.create({
+    orderItems, user: user._id, shippingAddress,
+    paymentMethod: 'Mercado Pago', paymentProvider: 'mercadopago', paymentStatus: 'pending', totalPrice, isPaid: false,
+  });
+  try {
+    const preference = await createPreference(order, user);
+    order.preferenceId = preference.id;
+    await order.save();
+    res.status(201).json({ orderId: order._id, checkoutUrl: preference.url, paymentStatus: order.paymentStatus });
+  } catch (error) {
+    await Order.deleteOne({ _id: order._id, isPaid: false });
+    throw error;
+  }
+});
 
-  const createdOrder = await order.save();
-  
-  await logActivity(
-    userId, 
-    'PURCHASE', 
-    `Compraste ${orderItems.length} libro(s) por $${totalPrice}`,
-    createdOrder._id,
-    totalPrice,
-    { count: orderItems.length }
-  );
+const getOrder = asyncHandler(async (req, res) => {
+  const order = await Order.findOne({ _id: req.params.id, user: req.user._id });
+  if (!order) { res.status(404); throw new Error('Orden no encontrada.'); }
+  res.json(order);
+});
 
-  res.status(201).json(createdOrder);
+const mercadopagoWebhook = asyncHandler(async (req, res) => {
+  const dataId = req.query['data.id'] || req.body?.data?.id;
+  const secret = process.env.MP_WEBHOOK_SECRET;
+  if (!secret) { res.status(503); throw new Error('El webhook de pagos no está configurado.'); }
+  if (!verifyWebhookSignature(req.headers['x-signature'], req.headers['x-request-id'], dataId, secret)) {
+    res.status(401); throw new Error('Firma de notificación inválida.');
+  }
+  if (req.body?.type !== 'payment' && req.query.type !== 'payment') return res.sendStatus(200);
+  const payment = await getPayment(dataId);
+  const order = await Order.findById(payment.external_reference);
+  if (!order || order.paymentProvider !== 'mercadopago') return res.sendStatus(200);
+  const amountMatches = Math.round(Number(payment.transaction_amount) * 100) === Math.round(order.totalPrice * 100);
+  if (payment.currency_id !== 'ARS' || !amountMatches) {
+    res.status(400); throw new Error('El importe o la moneda del pago no coincide con la orden.');
+  }
+  if (order.isPaid && !['refunded', 'charged_back'].includes(payment.status)) return res.sendStatus(200);
+  const previousPaidState = order.isPaid;
+  order.paymentId = String(payment.id);
+  const statusMap = { approved: 'approved', rejected: 'rejected', cancelled: 'cancelled', refunded: 'refunded', charged_back: 'refunded', in_process: 'in_process', pending: 'pending' };
+  order.paymentStatus = statusMap[payment.status] || 'pending';
+  order.paymentStatusDetail = String(payment.status_detail || '').slice(0, 120);
+  order.paymentMethod = payment.payment_method_id ? `Mercado Pago (${payment.payment_method_id})` : 'Mercado Pago';
+  order.isPaid = payment.status === 'approved';
+  order.paidAt = order.isPaid ? (order.paidAt || new Date()) : undefined;
+  await order.save();
+  if (!previousPaidState && order.isPaid) {
+    await logActivity(order.user, 'PURCHASE', `Compraste ${order.orderItems.length} libro(s) por $${order.totalPrice}`, order._id, order.totalPrice, { count: order.orderItems.length });
+  }
+  res.sendStatus(200);
 });
 
 module.exports = { 
   getMyOrders, 
-  addOrderItems 
+  addOrderItems,
+  getOrder,
+  mercadopagoWebhook,
 };

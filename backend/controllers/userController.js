@@ -105,6 +105,7 @@ const authUser = asyncHandler(async (req, res) => {
 const sendPhoneVerificationCode = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id).select('+phoneVerificationCodeHash +phoneVerificationExpiresAt +phoneVerificationAttempts +phoneVerificationSentAt');
   if (!user || !validPhone(user.phone)) { res.status(400); throw new Error('Guardá un celular en formato internacional (+549...) antes de pedir el código.'); }
+  if (user.phoneVerified) { res.status(409); throw new Error('El celular de esta cuenta ya está verificado.'); }
   if (user.phoneVerificationSentAt && Date.now() - user.phoneVerificationSentAt.getTime() < 60_000) { res.status(429); throw new Error('Esperá un minuto antes de pedir otro código.'); }
   const code = crypto.randomInt(100000, 1000000).toString();
   user.phoneVerificationCodeHash = hashValue(code);
@@ -272,7 +273,6 @@ const getUserProfile = asyncHandler(async (req, res) => {
     avatar: user.avatar,
     readingStats: user.readingStats,
     subscription: user.subscription,
-    paymentMethods: user.paymentMethods,
   });
 });
 
@@ -324,85 +324,7 @@ const updateUserProfile = asyncHandler(async (req, res) => {
     subscription: updatedUser.subscription,
     phone: updatedUser.phone || '',
     phoneVerified: Boolean(updatedUser.phoneVerified),
-    paymentMethods: updatedUser.paymentMethods,
   });
-});
-
-/**
- * @desc    Add payment method
- */
-const addPaymentMethod = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.user._id);
-  if (!user) {
-    res.status(404);
-    throw new Error('Usuario no encontrado');
-  }
-
-  const newMethod = req.body;
-  if (user.paymentMethods.length === 0) {
-    newMethod.isDefault = true;
-  } else if (newMethod.isDefault) {
-    user.paymentMethods.forEach(m => m.isDefault = false);
-  }
-
-  user.paymentMethods.push(newMethod);
-  await user.save();
-  res.status(201).json(user.paymentMethods);
-});
-
-/**
- * @desc    Update payment method
- */
-const updatePaymentMethod = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.user._id);
-  if (!user) {
-    res.status(404);
-    throw new Error('Usuario no encontrado');
-  }
-
-  const method = user.paymentMethods.find(m => m._id.toString() === req.params.id);
-  if (!method) {
-    res.status(404);
-    throw new Error('Método de pago no encontrado');
-  }
-
-  Object.assign(method, req.body);
-
-  if (req.body.isDefault) {
-    user.paymentMethods.forEach(m => {
-      if (m._id.toString() !== req.params.id) m.isDefault = false;
-    });
-  }
-
-  await user.save();
-  res.json(user.paymentMethods);
-});
-
-/**
- * @desc    Delete payment method
- */
-const deletePaymentMethod = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.user._id);
-  if (!user) {
-    res.status(404);
-    throw new Error('Usuario no encontrado');
-  }
-
-  const methodIndex = user.paymentMethods.findIndex(m => m._id.toString() === req.params.id);
-  if (methodIndex === -1) {
-    res.status(404);
-    throw new Error('Método de pago no encontrado');
-  }
-
-  const wasDefault = user.paymentMethods[methodIndex].isDefault;
-  user.paymentMethods.splice(methodIndex, 1);
-
-  if (wasDefault && user.paymentMethods.length > 0) {
-    user.paymentMethods[0].isDefault = true;
-  }
-
-  await user.save();
-  res.json(user.paymentMethods);
 });
 
 // Helpers
@@ -420,6 +342,6 @@ const formatUserResponse = (user) => ({
 
 module.exports = { 
   authUser, registerUser, verifyEmail, getUserProfile, updateUserProfile,
-  googleAuth, addPaymentMethod, updatePaymentMethod, deletePaymentMethod,
+  googleAuth,
   sendPhoneVerificationCode, verifyPhone, requestPasswordReset, verifyPasswordResetCode, resetPassword,
 };

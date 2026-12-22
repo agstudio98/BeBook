@@ -186,7 +186,8 @@ export const Catalog: React.FC = () => {
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   
   /** @state {boolean} purchaseSuccess - Indicates if the purchase was completed successfully. */
-  const [purchaseSuccess, setPurchaseSuccess] = useState(false);
+  const purchaseSuccess = false;
+  const [shippingAddress, setShippingAddress] = useState({ address: '', city: '', state: '', postalCode: '', country: 'Argentina' });
 
   /**
    * Fetches all unique product categories from the API.
@@ -274,13 +275,8 @@ export const Catalog: React.FC = () => {
       return;
     }
 
-    if (!user.paymentMethods || user.paymentMethods.length === 0) {
-      setPurchaseError(t('CATALOG.PURCHASE.ERRORS.NO_PAYMENT'));
-      setShowConfirm(true);
-      return;
-    }
-
     setPurchaseError(null);
+    setShippingAddress({ address: '', city: '', state: '', postalCode: '', country: 'Argentina' });
     setShowConfirm(true);
   };
 
@@ -290,35 +286,24 @@ export const Catalog: React.FC = () => {
    */
   const confirmPurchase = async () => {
     if (!selectedProduct) return;
+    if (shippingAddress.address.trim().length < 5 || shippingAddress.city.trim().length < 2 || shippingAddress.state.trim().length < 2 || shippingAddress.postalCode.trim().length < 3 || shippingAddress.country.trim().length < 2) {
+      window.alert('Completá la dirección de entrega para continuar.');
+      return;
+    }
 
     try {
       setPurchaseLoading(true);
       const orderData = {
+        shippingAddress,
         orderItems: [{
-          name: selectedProduct.name,
           qty: 1,
-          image: selectedProduct.image,
-          price: selectedProduct.price,
           product: selectedProduct._id
-        }],
-        paymentMethod: user?.paymentMethods?.find(m => m.isDefault)?.cardType || user?.paymentMethods?.[0].cardType || 'Tarjeta',
-        totalPrice: selectedProduct.price,
-        shippingAddress: {
-            address: 'Digital',
-            city: 'Digital',
-            postalCode: '0000',
-            country: 'Digital'
-        }
+        }]
       };
 
-      await API.post('/orders', orderData);
-
-      setPurchaseSuccess(true);
-      setTimeout(() => {
-        setPurchaseSuccess(false);
-        setShowConfirm(false);
-        setSelectedProduct(null);
-      }, 3000);
+      const { data } = await API.post('/orders', orderData);
+      if (typeof data.checkoutUrl !== 'string' || !/^https:\/\/([a-z0-9-]+\.)?mercadopago\.com(\.ar)?\//i.test(data.checkoutUrl)) throw new Error('Mercado Pago devolvió una dirección de checkout inválida.');
+      window.location.assign(data.checkoutUrl);
     } catch (err: any) {
       setPurchaseError(err.response?.data?.message || "Error processing purchase");
     } finally {
@@ -697,6 +682,8 @@ export const Catalog: React.FC = () => {
                   <div className="flex flex-col gap-4">
                     {!purchaseError ? (
                       <>
+                        <input required value={shippingAddress.address} onChange={event => setShippingAddress(current => ({ ...current, address: event.target.value }))} placeholder="Calle y altura" className="w-full rounded-xl border border-light-primary/15 px-4 py-3 text-sm" />
+                        <div className="grid grid-cols-2 gap-3"><input required value={shippingAddress.city} onChange={event => setShippingAddress(current => ({ ...current, city: event.target.value }))} placeholder="Ciudad" className="min-w-0 rounded-xl border border-light-primary/15 px-4 py-3 text-sm" /><input required value={shippingAddress.state} onChange={event => setShippingAddress(current => ({ ...current, state: event.target.value }))} placeholder="Provincia" className="min-w-0 rounded-xl border border-light-primary/15 px-4 py-3 text-sm" /><input required value={shippingAddress.postalCode} onChange={event => setShippingAddress(current => ({ ...current, postalCode: event.target.value }))} placeholder="Código postal" className="min-w-0 rounded-xl border border-light-primary/15 px-4 py-3 text-sm" /></div>
                         <button
                           disabled={purchaseLoading}
                           onClick={confirmPurchase}

@@ -47,7 +47,6 @@ export const Profile: React.FC = () => {
   }>({ isOpen: false, title: '', message: '', type: 'alert' });
   
   // Data States
-  const [fullProfile, setFullProfile] = useState<any>(null);
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState<any[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
@@ -65,31 +64,22 @@ export const Profile: React.FC = () => {
   // Booking Edit State
   const [editingBooking, setEditingBooking] = useState<any>(null);
 
-  // Payment States
-  const [showAddCard, setShowAddCard] = useState(false);
-  const [editingPayment, setEditingPayment] = useState<any>(null);
-  const [paymentMethodType, setPaymentMethodType] = useState<'CARD' | 'MERCADO_PAGO'>('CARD');
-  const [newCard, setNewCard] = useState({ number: '', expiry: '', cvv: '', name: '', cardType: 'Mastercard' });
-  const [newMP, setNewMP] = useState({ email: '' });
-
   /**
    * Fetches all necessary user data for the profile page.
    */
   const fetchData = async () => {
     try {
       const results = await Promise.allSettled([
-        API.get('/users/profile'),
         API.get('/orders/myorders'),
         API.get('/bookings/mybookings'),
         API.get('/users/activities'),
         API.get('/users/stats')
       ]);
 
-      if (results[0].status === 'fulfilled') setFullProfile(results[0].value.data);
-      if (results[1].status === 'fulfilled') setOrders(results[1].value.data);
-      if (results[2].status === 'fulfilled') setBookings(results[2].value.data);
-      if (results[3].status === 'fulfilled') setActivities(results[3].value.data);
-      if (results[4].status === 'fulfilled') setStats(results[4].value.data);
+      if (results[0].status === 'fulfilled') setOrders(results[0].value.data);
+      if (results[1].status === 'fulfilled') setBookings(results[1].value.data);
+      if (results[2].status === 'fulfilled') setActivities(results[2].value.data);
+      if (results[3].status === 'fulfilled') setStats(results[3].value.data);
       
     } catch (err) {
       console.error("Error fetching profile data", err);
@@ -119,7 +109,6 @@ export const Profile: React.FC = () => {
       const payload = dataToUpdate || { name, pseudonym, email, avatar, phone };
       const { data } = await API.put('/users/profile', payload);
       updateUser({ ...data, token: user?.token });
-      setFullProfile(data);
       setPhone(data.phone || '');
       setPhoneVerified(Boolean(data.phoneVerified));
       setMsg({ type: 'success', text: 'Operación realizada con éxito' });
@@ -134,7 +123,6 @@ export const Profile: React.FC = () => {
     try {
       const { data } = await API.put('/users/profile', { name, pseudonym, email, avatar, phone });
       updateUser({ ...data, token: user?.token });
-      setFullProfile(data);
       setPhoneVerified(Boolean(data.phoneVerified));
       await API.post('/users/phone/send-code');
       setMsg({ type: 'success', text: 'Enviamos un código al celular guardado.' });
@@ -149,7 +137,6 @@ export const Profile: React.FC = () => {
       setPhoneVerified(true);
       setPhoneCode('');
       updateUser({ ...user, ...data, token: user?.token });
-      setFullProfile((current: any) => ({ ...current, ...data }));
       setMsg({ type: 'success', text: 'Celular verificado.' });
     } catch (err: any) {
       setMsg({ type: 'error', text: err.response?.data?.message || 'No se pudo verificar el celular.' });
@@ -180,114 +167,6 @@ export const Profile: React.FC = () => {
         }
       }
     });
-  };
-
-  /**
-   * Adds or updates a payment method.
-   */
-  const handleAddPaymentMethod = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      let paymentMethod;
-      if (paymentMethodType === 'CARD') {
-        const lastFour = newCard.number.replace(/\s/g, '').slice(-4);
-        paymentMethod = {
-          methodType: 'CARD',
-          cardType: newCard.cardType,
-          lastFour,
-          cardNumber: newCard.number,
-          expiry: newCard.expiry,
-          cvv: newCard.cvv,
-          holderName: newCard.name,
-        };
-      } else {
-        paymentMethod = { methodType: 'MERCADO_PAGO', emailMP: newMP.email };
-      }
-
-      let data;
-      if (editingPayment) {
-        const response = await API.put(`/users/payments/${editingPayment._id}`, paymentMethod);
-        data = response.data;
-        setMsg({ type: 'success', text: 'Método de pago actualizado' });
-      } else {
-        const response = await API.post('/users/payments', paymentMethod);
-        data = response.data;
-        setMsg({ type: 'success', text: 'Método de pago agregado' });
-      }
-
-      setFullProfile({ ...fullProfile, paymentMethods: data });
-      setShowAddCard(false);
-      setEditingPayment(null);
-      setNewCard({ number: '', expiry: '', cvv: '', name: '', cardType: 'Mastercard' });
-      setNewMP({ email: '' });
-    } catch (err: any) {
-      setMsg({ type: 'error', text: 'Error al procesar método de pago' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  /**
-   * Deletes a payment method after confirmation.
-   */
-  const handleDeletePaymentMethod = async (id: string) => {
-    setDialog({
-      isOpen: true,
-      title: t('PROFILE.MEMBERSHIP.MODAL.DELETE_TITLE') || 'Eliminar Método',
-      message: t('PROFILE.MEMBERSHIP.MODAL.DELETE_CONFIRM'),
-      type: 'confirm',
-      onConfirm: async () => {
-        try {
-          setLoading(true);
-          const { data } = await API.delete(`/users/payments/${id}`);
-          setFullProfile({ ...fullProfile, paymentMethods: data });
-          setMsg({ type: 'success', text: t('PROFILE.MEMBERSHIP.MODAL.SUCCESS_DELETE') });
-          setDialog(prev => ({ ...prev, isOpen: false }));
-        } catch (err) {
-          setMsg({ type: 'error', text: 'Error al eliminar' });
-          setDialog(prev => ({ ...prev, isOpen: false }));
-        } finally {
-          setLoading(false);
-        }
-      }
-    });
-  };
-
-  /**
-   * Sets a payment method as the default one.
-   */
-  const handleSetDefaultPaymentMethod = async (id: string) => {
-    setLoading(true);
-    try {
-      const { data } = await API.put(`/users/payments/${id}`, { isDefault: true });
-      setFullProfile({ ...fullProfile, paymentMethods: data });
-      setMsg({ type: 'success', text: t('PROFILE.MEMBERSHIP.MODAL.SUCCESS_UPDATE') });
-    } catch (err) {
-      setMsg({ type: 'error', text: 'Error al actualizar' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  /**
-   * Prepares the UI to edit an existing payment method.
-   */
-  const openEditPayment = (method: any) => {
-    setEditingPayment(method);
-    setPaymentMethodType(method.methodType);
-    if (method.methodType === 'CARD') {
-      setNewCard({
-        number: method.cardNumber || '',
-        expiry: method.expiry || '',
-        cvv: method.cvv || '',
-        name: method.holderName || '',
-        cardType: method.cardType || 'Mastercard'
-      });
-    } else {
-      setNewMP({ email: method.emailMP || '' });
-    }
-    setShowAddCard(true);
   };
 
   /**
@@ -381,17 +260,7 @@ export const Profile: React.FC = () => {
                 {activeTab === 'turnos' && (
                   <BookingsTab bookings={bookings} onEdit={setEditingBooking} onCancel={cancelBooking} />
                 )}
-                {activeTab === 'membresia' && (
-                  <MembershipTab 
-                    fullProfile={fullProfile} showAddCard={showAddCard} setShowAddCard={setShowAddCard} 
-                    editingPayment={editingPayment} setEditingPayment={setEditingPayment}
-                    paymentMethodType={paymentMethodType} setPaymentMethodType={setPaymentMethodType}
-                    newCard={newCard} setNewCard={setNewCard} newMP={newMP} setNewMP={setNewMP}
-                    loading={loading} onAddPayment={handleAddPaymentMethod}
-                    onDeletePayment={handleDeletePaymentMethod} onSetDefaultPayment={handleSetDefaultPaymentMethod}
-                    openEditPayment={openEditPayment}
-                  />
-                )}
+                {activeTab === 'membresia' && <MembershipTab />}
                 {activeTab === 'historial' && (
                   <HistoryTab 
                     activities={activities} loading={loading} onSync={handleSyncHistory} 

@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getMyOrders, addOrderItems } = require('../controllers/orderController');
+const { getMyOrders, addOrderItems, getOrder, mercadopagoWebhook } = require('../controllers/orderController');
 const { protect } = require('../middleware/authMiddleware');
 
 /**
@@ -9,6 +9,7 @@ const { protect } = require('../middleware/authMiddleware');
  * @access  Private
  */
 router.route('/').post(protect, addOrderItems);
+router.post('/mercadopago/webhook', mercadopagoWebhook);
 
 /**
  * @route   GET /api/orders/myorders
@@ -16,5 +17,6 @@ router.route('/').post(protect, addOrderItems);
  * @access  Private
  */
 router.route('/myorders').get(protect, getMyOrders);
+router.get('/:id', protect, getOrder);
 
 module.exports = router;

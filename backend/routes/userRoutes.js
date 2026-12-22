@@ -11,10 +11,7 @@ const {
   resetPassword,
   getUserProfile, 
   updateUserProfile,
-  googleAuth,
-  addPaymentMethod,
-  updatePaymentMethod,
-  deletePaymentMethod
+  googleAuth
 } = require('../controllers/userController');
 const { getUserActivities, getUserStats, syncUserActivities } = require('../controllers/activityController');
 const { protect } = require('../middleware/authMiddleware');
@@ -35,16 +32,6 @@ router.post('/phone/verify-code', protect, verifyPhone);
 router.post('/password-reset/request', requestPasswordReset);
 router.post('/password-reset/verify', verifyPasswordResetCode);
 router.post('/password-reset/complete', resetPassword);
-
-// Payment Routes (Must be before /profile to avoid conflicts if needed, though they are distinct paths)
-router.post('/payments', protect, addPaymentMethod);
-router.put('/payments/:id', protect, updatePaymentMethod);
-router.delete('/payments/:id', protect, deletePaymentMethod);
-
-// Legacy/Compatibility Aliases
-router.post('/profile/payment', protect, addPaymentMethod);
-router.put('/profile/payment/:id', protect, updatePaymentMethod);
-router.delete('/profile/payment/:id', protect, deletePaymentMethod);
 
 // Profile Routes
 router.get('/profile', protect, getUserProfile);

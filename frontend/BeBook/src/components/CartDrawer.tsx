@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ShoppingBag, Trash2, CreditCard, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { X, ShoppingBag, Trash2, CreditCard, AlertCircle } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
@@ -23,18 +23,18 @@ interface CartDrawerProps {
  */
 export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
   const { t, i18n } = useTranslation();
-  const { cartItems, removeFromCart, totalPrice, clearCart } = useCart();
+  const { cartItems, removeFromCart, totalPrice } = useCart();
   const { user } = useAuth();
   
   // UI & Processing State
   const [loading, setLoading] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [shippingAddress, setShippingAddress] = useState({ address: '', city: '', state: '', postalCode: '', country: 'Argentina' });
 
   /**
    * Initial validation before proceeding to the confirmation step.
-   * Checks for login state and existence of payment methods.
+   * Checks for login state before opening checkout.
    */
   const handleCheckout = async () => {
     if (!user) {
@@ -42,11 +42,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
       return;
     }
 
-    if (!user.paymentMethods || user.paymentMethods.length === 0) {
-      setError(t('CATALOG.CART.ERRORS.PAYMENT'));
-      return;
-    }
-
+    setError(null);
+    setShippingAddress({ address: '', city: '', state: '', postalCode: '', country: 'Argentina' });
     setShowConfirm(true);
   };
 
@@ -55,44 +52,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
    * Clears the cart upon success.
    */
   const confirmPurchase = async () => {
+    if (shippingAddress.address.trim().length < 5 || shippingAddress.city.trim().length < 2 || shippingAddress.state.trim().length < 2 || shippingAddress.postalCode.trim().length < 3 || shippingAddress.country.trim().length < 2) {
+      setError('Completá la dirección de entrega para continuar.');
+      return;
+    }
     try {
       setLoading(true);
       setError(null);
 
-      // Determine the payment method to display in the order history
-      const defaultMethod = user?.paymentMethods?.find(m => m.isDefault) || user?.paymentMethods?.[0];
-      const paymentMethodName = defaultMethod 
-        ? (defaultMethod.methodType === 'MERCADO_PAGO' ? 'Mercado Pago' : (defaultMethod.cardType || 'Tarjeta'))
-        : 'Tarjeta';
-
       const orderData = {
+        shippingAddress,
         orderItems: cartItems.map(item => ({
-          name: item.name,
           qty: 1,
-          image: item.image,
-          price: item.price,
           product: item._id
-        })),
-        paymentMethod: paymentMethodName,
-        totalPrice: totalPrice,
-        shippingAddress: { // Placeholder for digital/branch-pickup goods
-            address: 'Digital / Sede',
-            city: 'Digital',
-            postalCode: '0000',
-            country: 'Argentina'
-        }
+        }))
       };
 
-      await API.post('/orders', orderData);
-
-      setSuccess(true);
-      clearCart();
-      // Reset UI after success feedback
-      setTimeout(() => {
-        setSuccess(false);
-        setShowConfirm(false);
-        onClose();
-      }, 3000);
+      const { data } = await API.post('/orders', orderData);
+      if (typeof data.checkoutUrl !== 'string' || !/^https:\/\/([a-z0-9-]+\.)?mercadopago\.com(\.ar)?\//i.test(data.checkoutUrl)) throw new Error('Mercado Pago devolvió una dirección de checkout inválida.');
+      window.location.assign(data.checkoutUrl);
     } catch (err: any) {
       setError(err.response?.data?.message || t('CATALOG.PURCHASE.ERROR_TITLE'));
     } finally {
@@ -217,18 +195,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
               exit={{ scale: 0.9, opacity: 0 }}
               className="relative w-full max-w-md bg-white rounded-[2.5rem] p-10 shadow-2xl text-center space-y-8"
             >
-              {success ? (
-                /* Success Feedback */
-                <motion.div initial={{ scale: 0.5 }} animate={{ scale: 1 }} className="space-y-6 py-10">
-                  <div className="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto">
-                    <CheckCircle2 size={40} />
-                  </div>
-                  <h3 className="text-3xl font-heading italic">{t('CATALOG.CART.SUCCESS_TITLE')}</h3>
-                  <p className="opacity-60 text-sm">{t('CATALOG.CART.SUCCESS_TEXT')}</p>
-                </motion.div>
-              ) : (
-                /* Order Confirmation */
-                <>
+              <>
                   <div className="space-y-4">
                     <div className="w-16 h-16 bg-light-primary/10 text-light-primary rounded-full flex items-center justify-center mx-auto">
                       <ShoppingBag size={30} />
@@ -238,6 +205,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
                   </div>
 
                   <div className="flex flex-col gap-4">
+                    {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{error}</p>}
+                    <input required value={shippingAddress.address} onChange={event => setShippingAddress(current => ({ ...current, address: event.target.value }))} placeholder="Calle y altura" className="w-full rounded-xl border border-light-primary/15 px-4 py-3 text-sm" />
+                    <div className="grid grid-cols-2 gap-3"><input required value={shippingAddress.city} onChange={event => setShippingAddress(current => ({ ...current, city: event.target.value }))} placeholder="Ciudad" className="min-w-0 rounded-xl border border-light-primary/15 px-4 py-3 text-sm" /><input required value={shippingAddress.state} onChange={event => setShippingAddress(current => ({ ...current, state: event.target.value }))} placeholder="Provincia" className="min-w-0 rounded-xl border border-light-primary/15 px-4 py-3 text-sm" /><input required value={shippingAddress.postalCode} onChange={event => setShippingAddress(current => ({ ...current, postalCode: event.target.value }))} placeholder="Código postal" className="min-w-0 rounded-xl border border-light-primary/15 px-4 py-3 text-sm" /></div>
                     <button
                       disabled={loading}
                       onClick={confirmPurchase}
@@ -253,8 +223,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
                       {t('CATALOG.CART.NO')}
                     </button>
                   </div>
-                </>
-              )}
+              </>
             </motion.div>
           </div>
         )}

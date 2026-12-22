@@ -24,14 +24,6 @@ interface UserInfo {
     status: string;
     expiresAt: string;
   };
-  paymentMethods?: Array<{
-    _id?: string;
-    methodType: 'CARD' | 'MERCADO_PAGO';
-    cardType?: string;
-    lastFour?: string;
-    emailMP?: string;
-    isDefault: boolean;
-  }>;
 }
 
 /**

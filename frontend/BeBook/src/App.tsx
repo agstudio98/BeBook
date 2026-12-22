@@ -12,6 +12,7 @@ import { Catalog } from './pages/catalog/Catalog';
 import { Sucursals } from './pages/sucursals/Sucursals';
 import { Forum } from './pages/Forum';
 import AdminModeration from './pages/AdminModeration';
+import PaymentReturn from './pages/PaymentReturn';
 
 /**
  * AppRoutes Component
@@ -29,6 +30,7 @@ const AppRoutes = () => {
       {/* Publicly accessible routes */}
       <Route path="/catalog" element={<Catalog />} />
       <Route path="/admin/catalog-review" element={<AdminModeration />} />
+      <Route path="/payment/return" element={user ? <PaymentReturn /> : <Navigate to="/auth" />} />
       <Route path="/sucursales" element={<Sucursals />} />
       <Route path="/foro" element={<Forum />} />
       

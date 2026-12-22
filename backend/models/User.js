@@ -16,19 +16,6 @@ const bcrypt = require('bcryptjs');
  */
 
 /**
- * @typedef {Object} IPaymentMethod
- * @property {'CARD' | 'MERCADO_PAGO'} methodType - Type of payment method.
- * @property {string} [cardType] - Type of card (e.g., Visa, Mastercard).
- * @property {string} [cardNumber] - Full card number (sensitive).
- * @property {string} [expiry] - Card expiration date.
- * @property {string} [cvv] - Card CVV (sensitive).
- * @property {string} [holderName] - Name of the card holder.
- * @property {string} [lastFour] - Last four digits of the card.
- * @property {boolean} isDefault - Whether this is the default payment method.
- * @property {string} [emailMP] - Email for Mercado Pago.
- */
-
-/**
  * @typedef {Object} IUserPromotion
  * @property {string} code - Promotional code.
  * @property {string} description - Description of the promotion.
@@ -46,7 +33,6 @@ const bcrypt = require('bcryptjs');
  * @property {boolean} isAdmin - Whether the user has admin privileges.
  * @property {IReadingStats} readingStats - Statistics about user's reading.
  * @property {ISubscription} subscription - Subscription details.
- * @property {IPaymentMethod[]} paymentMethods - List of user's payment methods.
  * @property {IUserPromotion[]} promotions - List of promotions assigned to the user.
  * @property {Date} createdAt - Timestamp when the user was created.
  * @property {Date} updatedAt - Timestamp when the user was last updated.
@@ -90,19 +76,6 @@ const userSchema = new mongoose.Schema(
       status: { type: String, default: 'Inactivo' },
       expiresAt: { type: Date },
     },
-    paymentMethods: [
-      {
-        methodType: { type: String, enum: ['CARD', 'MERCADO_PAGO'], default: 'CARD' },
-        cardType: { type: String }, // Visa, Mastercard, Naranja
-        cardNumber: { type: String },
-        expiry: { type: String },
-        cvv: { type: String },
-        holderName: { type: String },
-        lastFour: { type: String },
-        isDefault: { type: Boolean, default: false },
-        emailMP: { type: String }, // For Mercado Pago
-      }
-    ],
     promotions: [
       {
         code: { type: String },

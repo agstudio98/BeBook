@@ -4,11 +4,15 @@ const seedSucursales = require('./sucursalSeeder');
 const seedUsers = require('./userSeeder');
 const seedForum = require('./forumSeeder');
 const seedComentarios = require('./comentarioSeeder');
+const User = require('../models/User');
 
 const runSeeders = async () => {
   logger.info('Iniciando verificación de integridad de datos...');
   
   try {
+    const legacyPayments = await User.collection.updateMany({ paymentMethods: { $exists: true } }, { $unset: { paymentMethods: '' } });
+    if (legacyPayments.modifiedCount) logger.warn(`Se eliminaron métodos de pago locales antiguos de ${legacyPayments.modifiedCount} cuenta(s).`);
+
     // 1. Users (needed for forum and comments)
     const admin = await seedUsers();
     if (admin) {
