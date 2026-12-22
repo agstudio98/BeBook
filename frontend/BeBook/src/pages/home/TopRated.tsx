@@ -38,9 +38,10 @@ export const TopRated: React.FC = () => {
       try {
         // Fetch top rated products, limit to 3 for the home page
         const { data } = await API.get('/products');
+        const products = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
         // Sort by rating descending and take the first 3
-        const top3 = data
-          .sort((a: any, b: any) => b.rating - a.rating)
+        const top3 = [...products]
+          .sort((a: any, b: any) => (Number(b.rating) || 0) - (Number(a.rating) || 0))
           .slice(0, 3);
         setBooks(top3);
       } catch (err) {

@@ -339,7 +339,7 @@ export const Catalog: React.FC = () => {
           >
             <span className="text-[10px] font-bold tracking-[.4em] uppercase text-light-primary block mb-2">{t('CATALOG.SUBTITLE')}</span>
             <h2 className="text-6xl md:text-7xl font-heading italic tracking-tighter">{t('CATALOG.TITLE')}</h2>
-            <p className="mt-4 text-xs font-bold uppercase tracking-widest opacity-40">{t('CATALOG.FOUND_COUNT', { count: total + ownUnapprovedProducts.length })}</p>
+            <p className="mt-4 text-xs font-bold uppercase tracking-widest opacity-40">{t('CATALOG.FOUND_COUNT', { count: total + ownSubmissionProducts.filter(product => product.status !== 'approved').length })}</p>
           </motion.div>
 
           <motion.div 
