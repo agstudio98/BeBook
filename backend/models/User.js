@@ -57,6 +57,7 @@ const bcrypt = require('bcryptjs');
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
+    pseudonym: { type: String, trim: true, maxlength: 40, default: '' },
     email: { type: String, required: true, unique: true, lowercase: true },
     password: { type: String },
     googleId: { type: String },

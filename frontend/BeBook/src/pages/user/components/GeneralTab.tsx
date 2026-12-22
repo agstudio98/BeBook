@@ -6,6 +6,8 @@ interface GeneralTabProps {
   user: any;
   name: string;
   setName: (val: string) => void;
+  pseudonym: string;
+  setPseudonym: (val: string) => void;
   email: string;
   setEmail: (val: string) => void;
   avatar: string;
@@ -22,6 +24,8 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   user,
   name,
   setName,
+  pseudonym,
+  setPseudonym,
   email,
   setEmail,
   avatar,
@@ -88,6 +92,14 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
                 className="w-full bg-light-accent border-none rounded-2xl py-4 pl-12 pr-4 focus:ring-2 ring-light-primary/20 transition-all font-body italic text-light-text" 
               />
             </div>
+          </div>
+          <div className="space-y-2">
+            <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2 text-light-text">Seudónimo público</label>
+            <div className="relative">
+              <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 opacity-30 text-light-text" size={18} />
+              <input type="text" value={pseudonym} onChange={e => setPseudonym(e.target.value)} required minLength={2} maxLength={40} className="w-full bg-light-accent border-none rounded-2xl py-4 pl-12 pr-4 focus:ring-2 ring-light-primary/20 transition-all font-body italic text-light-text" />
+            </div>
+            <p className="ml-2 text-[10px] opacity-50">Este nombre aparece como vendedor en tus libros publicados.</p>
           </div>
           <div className="space-y-2">
             <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2 text-light-text">

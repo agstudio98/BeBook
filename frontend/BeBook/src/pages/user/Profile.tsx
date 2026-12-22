@@ -55,6 +55,7 @@ export const Profile: React.FC = () => {
 
   // Form States (General)
   const [name, setName] = useState(user?.name || '');
+  const [pseudonym, setPseudonym] = useState(user?.pseudonym || user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [avatar, setAvatar] = useState(user?.avatar || '');
 
@@ -95,6 +96,7 @@ export const Profile: React.FC = () => {
   useEffect(() => {
     if (user) {
       setName(user.name);
+      setPseudonym(user.pseudonym || user.name);
       setEmail(user.email);
       setAvatar(user.avatar || '');
       fetchData();
@@ -109,7 +111,7 @@ export const Profile: React.FC = () => {
     setLoading(true);
     setMsg(null);
     try {
-      const payload = dataToUpdate || { name, email, avatar };
+      const payload = dataToUpdate || { name, pseudonym, email, avatar };
       const { data } = await API.put('/users/profile', payload);
       updateUser({ ...data, token: user?.token });
       setFullProfile(data);
@@ -338,7 +340,7 @@ export const Profile: React.FC = () => {
               <AnimatePresence mode="wait">
                 {activeTab === 'general' && (
                   <GeneralTab 
-                    user={user} name={name} setName={setName} email={email} setEmail={setEmail} 
+                    user={user} name={name} setName={setName} pseudonym={pseudonym} setPseudonym={setPseudonym} email={email} setEmail={setEmail}
                     avatar={avatar} setAvatar={setAvatar} loading={loading} onUpdate={handleUpdateProfile} 
                   />
                 )}

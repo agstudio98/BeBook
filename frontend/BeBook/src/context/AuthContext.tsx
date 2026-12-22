@@ -7,6 +7,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 interface UserInfo {
   _id: string;
   name: string;
+  pseudonym?: string;
   email: string;
   token: string;
   isAdmin: boolean;
@@ -37,6 +38,7 @@ interface UserInfo {
  */
 interface AuthContextType {
   user: UserInfo | null;
+  authReady: boolean;
   login: (userData: UserInfo) => void;
   logout: () => void;
   updateUser: (userData: UserInfo) => void;
@@ -54,6 +56,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  */
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserInfo | null>(null);
+  const [authReady, setAuthReady] = useState(false);
 
   /**
    * Initializes user state from LocalStorage on mount.
@@ -72,6 +75,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem('userInfo');
       }
     }
+    setAuthReady(true);
   }, []);
 
   /**
@@ -101,7 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, authReady, login, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

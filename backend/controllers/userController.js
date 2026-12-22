@@ -37,7 +37,7 @@ const googleAuth = asyncHandler(async (req, res) => {
       await user.save();
     }
   } else {
-    user = await User.create({ name, email, googleId, avatar, emailVerified: true });
+    user = await User.create({ name, pseudonym: name, email, googleId, avatar, emailVerified: true });
   }
 
   res.json(formatUserResponse(user));
@@ -85,7 +85,7 @@ const registerUser = asyncHandler(async (req, res) => {
 
   const code = crypto.randomInt(100000, 1000000).toString();
   const user = await User.create({
-    name: name.trim(), email, password, emailVerified: false,
+    name: name.trim(), pseudonym: typeof req.body.pseudonym === 'string' && req.body.pseudonym.trim() ? req.body.pseudonym.trim() : name.trim(), email, password, emailVerified: false,
     emailVerificationCodeHash: crypto.createHash('sha256').update(code).digest('hex'),
     emailVerificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
     emailVerificationAttempts: 0,
@@ -139,6 +139,7 @@ const getUserProfile = asyncHandler(async (req, res) => {
   res.json({
     _id: user._id,
     name: user.name,
+    pseudonym: user.pseudonym || user.name,
     email: user.email,
     isAdmin: user.isAdmin,
     avatar: user.avatar,
@@ -160,6 +161,14 @@ const updateUserProfile = asyncHandler(async (req, res) => {
   }
 
   user.name = req.body.name || user.name;
+  if (typeof req.body.pseudonym === 'string') {
+    const pseudonym = req.body.pseudonym.trim();
+    if (pseudonym.length < 2 || pseudonym.length > 40 || !/^[\p{L}\p{N}][\p{L}\p{N} '\u2019._-]*$/u.test(pseudonym)) {
+      res.status(400);
+      throw new Error('El seudónimo debe tener entre 2 y 40 caracteres válidos');
+    }
+    user.pseudonym = pseudonym;
+  }
   user.avatar = req.body.avatar || user.avatar;
   
   if (req.body.password) {
@@ -264,6 +273,7 @@ const deletePaymentMethod = asyncHandler(async (req, res) => {
 const formatUserResponse = (user) => ({
   _id: user._id,
   name: user.name,
+  pseudonym: user.pseudonym || user.name,
   email: user.email,
   isAdmin: user.isAdmin,
   avatar: user.avatar,

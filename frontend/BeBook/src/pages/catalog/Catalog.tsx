@@ -46,6 +46,10 @@ interface Product {
   numReviews: number;
   tags?: string[];
   isUserSubmitted?: boolean;
+  sellerPseudonym?: string;
+  isCommunityProduct?: boolean;
+  status?: 'pending' | 'approved' | 'rejected';
+  reviewNote?: string;
 }
 
 /** Decorative, inline SVG cover used in place of remote product photography. */
@@ -129,15 +133,28 @@ export const Catalog: React.FC = () => {
   
   /** @state {Product | null} selectedProduct - Product currently displayed in the detail modal. */
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [communityProducts, setCommunityProducts] = useState<UserProduct[]>(() => { try { return JSON.parse(localStorage.getItem('bebook-user-products') || '[]'); } catch { return []; } });
-  const catalogProducts: Product[] = [...products, ...communityProducts].filter(product => {
+  const [communityProducts, setCommunityProducts] = useState<UserProduct[]>([]);
+  useEffect(() => {
+    if (!user) { setCommunityProducts([]); return; }
+    API.get('/products/submissions/mine').then(({ data }) => setCommunityProducts(Array.isArray(data.submissions) ? data.submissions : [])).catch(error => console.error('No se pudieron cargar tus publicaciones', error));
+  }, [user]);
+  const ownUnapprovedProducts: Product[] = communityProducts.filter(product => product.status !== 'approved').map(product => ({
+    _id: product._id, name: product.name, author: product.author, image: product.image, description: product.description,
+    category: product.category, type: 'Libro' as const, price: product.price, isFree: false, rating: 0, numReviews: 0,
+    tags: product.tags, sellerPseudonym: product.sellerPseudonym, status: product.status, reviewNote: product.reviewNote, isUserSubmitted: true,
+  }));
+  const catalogProducts: Product[] = [...products, ...ownUnapprovedProducts].filter(product => {
     const normalizedKeyword = keyword.trim().toLocaleLowerCase();
-    const matchesKeyword = !normalizedKeyword || [product.name, product.author, product.description, ...(product.tags || [])].some(value => value.toLocaleLowerCase().includes(normalizedKeyword));
+    const matchesKeyword = !normalizedKeyword || [product.name, product.author, product.description, product.sellerPseudonym || '', ...(product.tags || [])].some(value => value.toLocaleLowerCase().includes(normalizedKeyword));
     const matchesType = activeType === 'Todos' || product.type === activeType;
     const matchesCategory = activeCategory === 'Todas' || product.category === activeCategory;
     return matchesKeyword && matchesType && matchesCategory;
   });
-  const publishCommunityProduct = (item: UserProduct) => { try { const next = [item, ...communityProducts]; localStorage.setItem('bebook-user-products', JSON.stringify(next)); setCommunityProducts(next); return true; } catch { return false; } };
+  const publishCommunityProduct = async (item: Omit<UserProduct, '_id' | 'sellerPseudonym' | 'status' | 'reviewNote'>) => {
+    const { data } = await API.post('/products/submissions', item);
+    setCommunityProducts(current => [data, ...current]);
+    return data as UserProduct;
+  };
 
   // --- Purchase State Management ---
   /** @state {boolean} showConfirm - Visibility of the purchase confirmation modal. */
@@ -303,7 +320,7 @@ export const Catalog: React.FC = () => {
           >
             <span className="text-[10px] font-bold tracking-[.4em] uppercase text-light-primary block mb-2">{t('CATALOG.SUBTITLE')}</span>
             <h2 className="text-6xl md:text-7xl font-heading italic tracking-tighter">{t('CATALOG.TITLE')}</h2>
-            <p className="mt-4 text-xs font-bold uppercase tracking-widest opacity-40">{t('CATALOG.FOUND_COUNT', { count: total + communityProducts.length })}</p>
+            <p className="mt-4 text-xs font-bold uppercase tracking-widest opacity-40">{t('CATALOG.FOUND_COUNT', { count: total + ownUnapprovedProducts.length })}</p>
           </motion.div>
 
           <motion.div 
@@ -381,11 +398,13 @@ export const Catalog: React.FC = () => {
                 >
                   {/* Product Card Image & Hover Actions */}
                   <div className="relative aspect-[3/4] overflow-hidden rounded-[2rem] shadow-2xl bg-white">
-                    {product.isUserSubmitted ? <img src={product.image} alt={product.name} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : <ProductCover type={product.type} name={translateProductName(product.name, t, i18n.language)} className="grayscale group-hover:grayscale-0 transition-all duration-700 ease-in-out" />}
+                    {product.isUserSubmitted || product.isCommunityProduct ? <img src={product.image} alt={product.name} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : <ProductCover type={product.type} name={translateProductName(product.name, t, i18n.language)} className="grayscale group-hover:grayscale-0 transition-all duration-700 ease-in-out" />}
                     
                     {/* Price/Free Badge */}
                     <div className="absolute top-6 right-6 flex flex-col gap-2">
-                      {product.isUserSubmitted && <span className="rounded-full bg-white/90 px-3 py-2 text-[9px] font-bold uppercase tracking-widest text-black">Comunidad</span>}
+                      {(product.isUserSubmitted || product.isCommunityProduct) && <span className="rounded-full bg-white/90 px-3 py-2 text-[9px] font-bold uppercase tracking-widest text-black">Comunidad</span>}
+                      {product.status === 'pending' && <span className="rounded-full bg-amber-100 px-3 py-2 text-[9px] font-bold uppercase tracking-widest text-amber-900">En revisión</span>}
+                      {product.status === 'rejected' && <span className="rounded-full bg-red-100 px-3 py-2 text-[9px] font-bold uppercase tracking-widest text-red-800">Rechazado</span>}
                       <span className={`px-4 py-2 rounded-full text-[9px] font-bold uppercase tracking-widest backdrop-blur-md border ${
                         product.isFree 
                         ? 'bg-light-primary/20 text-light-primary border-light-primary/20' 
@@ -400,8 +419,11 @@ export const Catalog: React.FC = () => {
                        <button 
                         onClick={(e) => {
                           e.stopPropagation();
-                          addToCart(product);
+                          if (!product.status || product.status === 'approved') addToCart(product);
                         }}
+                        disabled={product.status === 'pending' || product.status === 'rejected'}
+                        title={product.status && product.status !== 'approved' ? 'Disponible después de la moderación' : 'Agregar a favoritos'}
+                        aria-label={product.status && product.status !== 'approved' ? `${product.name}: en revisión` : `Agregar ${product.name} a favoritos`}
                         className={`p-4 rounded-full transition-all duration-500 hover:scale-110 ${
                           cartItems.find(i => i._id === product._id) 
                           ? 'bg-light-primary text-white' 
@@ -423,6 +445,12 @@ export const Catalog: React.FC = () => {
                     </span>
                     <h3 className="text-xl font-heading italic truncate">{translateProductName(product.name, t, i18n.language)}</h3>
                     <p className="text-xs font-bold tracking-widest uppercase opacity-60 truncate">{product.author}</p>
+                    {product.sellerPseudonym && <p className="text-[10px] uppercase tracking-wider text-light-primary">Vendedor: {product.sellerPseudonym}</p>}
+                    {product.status === 'pending' && <span className="mt-2 inline-flex rounded-full bg-amber-100 px-3 py-1 text-[9px] font-bold uppercase tracking-widest text-amber-900">En revisión</span>}
+                    {product.status === 'rejected' && <div className="mt-2"><span className="inline-flex rounded-full bg-red-100 px-3 py-1 text-[9px] font-bold uppercase tracking-widest text-red-800">Rechazado</span>{product.reviewNote && <p className="mt-1 line-clamp-2 text-[10px] text-red-700">{product.reviewNote}</p>}</div>}
+                    {product.sellerPseudonym && <p className="text-[10px] uppercase tracking-wider text-light-primary">Vendedor: {product.sellerPseudonym}</p>}
+                    {product.status === 'pending' && <span className="mt-2 inline-flex rounded-full bg-amber-100 px-3 py-1 text-[9px] font-bold uppercase tracking-widest text-amber-800">En revisión</span>}
+                    {product.status === 'rejected' && <div className="mt-2"><span className="inline-flex rounded-full bg-red-100 px-3 py-1 text-[9px] font-bold uppercase tracking-widest text-red-800">Rechazado</span>{product.reviewNote && <p className="mt-1 line-clamp-2 text-[10px] text-red-700">{product.reviewNote}</p>}</div>}
                     {product.tags?.length ? <div className="mt-2 flex flex-wrap gap-1">{product.tags.map(tag => <span key={tag} className="rounded-full bg-light-primary/10 px-2 py-1 text-[9px] font-semibold">#{tag}</span>)}</div> : null}
                   </div>
                 </motion.div>
@@ -518,7 +546,7 @@ export const Catalog: React.FC = () => {
 
               {/* Product Image Section */}
               <div className="w-full md:w-1/2 h-64 md:h-auto overflow-hidden">
-                {selectedProduct.isUserSubmitted ? <img src={selectedProduct.image} alt={selectedProduct.name} className="h-full w-full object-cover" /> : <ProductCover type={selectedProduct.type} name={translateProductName(selectedProduct.name, t, i18n.language)} />}
+                {selectedProduct.isUserSubmitted || selectedProduct.isCommunityProduct ? <img src={selectedProduct.image} alt={selectedProduct.name} className="h-full w-full object-cover" /> : <ProductCover type={selectedProduct.type} name={translateProductName(selectedProduct.name, t, i18n.language)} />}
               </div>
 
               {/* Product Content Section */}
@@ -532,10 +560,13 @@ export const Catalog: React.FC = () => {
                     <p className="text-lg font-bold tracking-widest uppercase opacity-60">
                       {t('CATALOG.BY')} {selectedProduct.author}
                     </p>
+                    {selectedProduct.sellerPseudonym && <p className="mt-2 text-xs font-bold uppercase tracking-wider text-light-primary">Vendedor: {selectedProduct.sellerPseudonym}</p>}
+                    {selectedProduct.status === 'pending' && <p className="mt-3 inline-flex rounded-full bg-amber-100 px-4 py-2 text-xs font-bold uppercase tracking-widest text-amber-900">En revisión por BeBook</p>}
+                    {selectedProduct.status === 'rejected' && <div className="mt-3 rounded-2xl bg-red-50 p-4 text-sm text-red-800"><strong>Publicación rechazada.</strong> {selectedProduct.reviewNote}</div>}
                   </div>
 
                   {/* Rating & Review Info */}
-                  <div className="flex items-center gap-6 pb-8 border-b border-light-primary/10">
+                  {!selectedProduct.status && <div className="flex items-center gap-6 pb-8 border-b border-light-primary/10">
                     <div className="flex items-center gap-2">
                       <div className="flex items-center gap-1 text-yellow-500">
                         {[1,2,3,4,5].map(s => (
@@ -550,7 +581,7 @@ export const Catalog: React.FC = () => {
                       <span className="text-sm font-bold opacity-60">({selectedProduct.rating})</span>
                     </div>
                     <span className="text-[10px] font-bold uppercase tracking-widest opacity-40">{t('COMENTARIOS.COUNT', { count: selectedProduct.numReviews })}</span>
-                  </div>
+                  </div>}
 
                   {/* Description / Summary */}
                   <div className="space-y-4">
@@ -561,11 +592,11 @@ export const Catalog: React.FC = () => {
                   </div>
 
                   {/* Reviews/Comments Component */}
-                  <CommentSection productId={selectedProduct._id} />
+                  {!selectedProduct.status && <CommentSection productId={selectedProduct._id} />}
                 </div>
 
                 {/* Main Action Buttons (Download or Buy) */}
-                <div className="mt-12 flex flex-col sm:flex-row items-center gap-6">
+                {selectedProduct.status === 'pending' || selectedProduct.status === 'rejected' ? <p className="mt-8 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">Este libro no se puede comprar hasta que el equipo de BeBook lo apruebe.</p> : <div className="mt-12 flex flex-col sm:flex-row items-center gap-6">
                   {selectedProduct.isFree ? (
                     <a 
                       href={selectedProduct.pdfUrl || '#'} 
@@ -595,7 +626,7 @@ export const Catalog: React.FC = () => {
                     <Heart size={16} fill={cartItems.find(i => i._id === selectedProduct._id) ? "currentColor" : "none"} />
                     {cartItems.find(i => i._id === selectedProduct._id) ? t('CATALOG.IN_WISHLIST') : t('CATALOG.ADD_WISHLIST')}
                   </button>
-                </div>
+                </div>}
               </div>
             </motion.div>
           </motion.div>
