@@ -39,7 +39,8 @@ const orderSchema = mongoose.Schema(
       {
         name: { type: String, required: true },
         qty: { type: Number, required: true },
-        image: { type: String, required: true },
+        // Older catalog records may not have a cover image; payment does not depend on it.
+        image: { type: String, default: '' },
         price: { type: Number, required: true },
         product: { type: mongoose.Schema.Types.ObjectId, required: true, ref: 'Product' },
       },

@@ -44,7 +44,7 @@ const addOrderItems = asyncHandler(async (req, res) => {
       res.status(400); throw new Error('La orden contiene un producto que no requiere un pago válido.');
     }
     if (product.countInStock < qty) { res.status(409); throw new Error(`${product.name} ya no tiene stock suficiente.`); }
-    return { product: product._id, name: product.name, image: product.image, qty, price: product.price };
+    return { product: product._id, name: product.name, image: product.image || '', qty, price: product.price };
   });
   const totalPrice = Number(orderItems.reduce((total, item) => total + item.price * item.qty, 0).toFixed(2));
   if (!Number.isFinite(totalPrice) || totalPrice <= 0) { res.status(400); throw new Error('El importe de la orden no es válido.'); }
