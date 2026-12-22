@@ -26,6 +26,10 @@ const protect = asyncHandler(async (req, res, next) => {
         res.status(401);
         throw new Error('No autorizado, usuario no encontrado');
       }
+      if (req.user.passwordChangedAt && decoded.iat < Math.floor(req.user.passwordChangedAt.getTime() / 1000)) {
+        res.status(401);
+        throw new Error('La contraseña cambió. Iniciá sesión nuevamente.');
+      }
       
       return next();
     } catch (error) {

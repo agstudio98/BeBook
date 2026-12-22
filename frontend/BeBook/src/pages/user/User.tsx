@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Mail, 
@@ -19,6 +19,12 @@ import { useNavigate } from 'react-router-dom';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 
 const GOOGLE_CLIENT_ID = '179075373398-m4luve9oitf58ldl8ldu1ff84mk993b2.apps.googleusercontent.com';
+
+declare global {
+  interface Window {
+    turnstile?: { render: (container: HTMLElement, options: Record<string, unknown>) => string; reset: (widgetId?: string) => void };
+  }
+}
 
 /**
  * User Component
@@ -54,6 +60,12 @@ export const User: React.FC = () => {
   const [success, setSuccess] = useState<string | null>(null);
   const [requiresVerification, setRequiresVerification] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
+  const [resetStage, setResetStage] = useState<'request' | 'verify' | 'change' | null>(null);
+  const [resetToken, setResetToken] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const captchaContainer = useRef<HTMLDivElement>(null);
+  const captchaWidgetId = useRef<string | null>(null);
 
   // --- Form Field States ---
   const [name, setName] = useState('');
@@ -105,6 +117,31 @@ export const User: React.FC = () => {
     setStrength({ hasUpper, hasSpecial, hasNumber, isMinLength, score });
   }, [password]);
 
+  useEffect(() => {
+    if (!captchaRequired) { captchaWidgetId.current = null; return; }
+    if (!captchaContainer.current) return;
+    const renderCaptcha = () => {
+      if (!window.turnstile || !captchaContainer.current || captchaWidgetId.current) return;
+      captchaWidgetId.current = window.turnstile.render(captchaContainer.current, {
+        sitekey: import.meta.env.VITE_TURNSTILE_SITE_KEY,
+        callback: (token: string) => setCaptchaToken(token),
+        'expired-callback': () => setCaptchaToken(''),
+        'error-callback': () => setCaptchaToken(''),
+      });
+    };
+    if (window.turnstile) renderCaptcha();
+    else {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile]');
+      if (existing) existing.addEventListener('load', renderCaptcha, { once: true });
+      else {
+        const script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true; script.defer = true; script.dataset.turnstile = 'true'; script.onload = renderCaptcha;
+        document.head.appendChild(script);
+      }
+    }
+  }, [captchaRequired]);
+
   /**
    * Returns a Tailwind color class based on the password strength score.
    * @returns {string} Tailwind background color class.
@@ -150,6 +187,18 @@ export const User: React.FC = () => {
     setSuccess(null);
 
     try {
+      if (resetStage === 'request') {
+        const { data } = await API.post('/users/password-reset/request', { email });
+        setResetStage('verify'); setVerificationCode(''); setSuccess(data.message); return;
+      }
+      if (resetStage === 'verify') {
+        const { data } = await API.post('/users/password-reset/verify', { email, code: verificationCode });
+        setResetToken(data.resetToken); setResetStage('change'); setPassword(''); setSuccess('Celular confirmado. Elegí una contraseña nueva.'); return;
+      }
+      if (resetStage === 'change') {
+        await API.post('/users/password-reset/complete', { resetToken, password });
+        setResetStage(null); setResetToken(''); setVerificationCode(''); setPassword(''); setCaptchaRequired(false); setSuccess('Contraseña actualizada. Ya podés iniciar sesión.'); return;
+      }
       if (requiresVerification) {
         await API.post('/users/verify-email', { email, code: verificationCode });
         setRequiresVerification(false);
@@ -160,8 +209,9 @@ export const User: React.FC = () => {
       }
       if (isLogin) {
         // --- Login Logic ---
-        const { data } = await API.post('/users/login', { email, password });
+        const { data } = await API.post('/users/login', { email, password, captchaToken });
         setSuccess(`${t('AUTH.WELCOME_BACK')}, ${data.name}!`);
+        setCaptchaRequired(false); setCaptchaToken('');
         login(data); // Establish session in context
         setTimeout(() => navigate('/'), 1500); // Redirect after success message
       } else {
@@ -178,6 +228,7 @@ export const User: React.FC = () => {
         setSuccess('Te enviamos un código de seis dígitos. Ingrésalo para confirmar tu correo.');
       }
     } catch (err: any) {
+      if (err.response?.data?.captchaRequired) { setCaptchaRequired(true); setCaptchaToken(''); }
       // Extract error message from server response or default to generic error
       setError(err.response?.data?.message || 'Error');
     } finally {
@@ -225,7 +276,7 @@ export const User: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex bg-light-accent p-1 rounded-full mb-10">
+          {!resetStage && <div className="flex bg-light-accent p-1 rounded-full mb-10">
             <button 
               onClick={() => { setIsLogin(true); setError(null); setSuccess(null); }}
               className={`flex-1 py-3 text-xs font-bold tracking-widest uppercase transition-all duration-500 rounded-full ${isLogin ? 'bg-white shadow-lg text-light-primary' : 'opacity-40'}`}
@@ -238,7 +289,7 @@ export const User: React.FC = () => {
             >
               {t('AUTH.REGISTER_TAB')}
             </button>
-          </div>
+          </div>}
 
           <AnimatePresence mode="wait">
             {error && (
@@ -266,7 +317,7 @@ export const User: React.FC = () => {
           </AnimatePresence>
 
           <form className="space-y-6" onSubmit={handleSubmit}>
-            {!requiresVerification && <AnimatePresence mode="wait">
+            {!requiresVerification && !resetStage && <AnimatePresence mode="wait">
               {!isLogin && (
                 <motion.div
                   key="name-field"
@@ -291,7 +342,7 @@ export const User: React.FC = () => {
               )}
             </AnimatePresence>}
 
-            {!requiresVerification && <div className="space-y-2">
+            {!requiresVerification && resetStage !== 'verify' && resetStage !== 'change' && <div className="space-y-2">
               <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2">{t('AUTH.EMAIL')}</label>
               <div className="relative group">
                 <Mail className="absolute left-4 top-1/2 -translate-y-1/2 opacity-30 group-focus-within:text-light-primary transition-colors" size={18} />
@@ -306,14 +357,14 @@ export const User: React.FC = () => {
               </div>
             </div>}
 
-            {requiresVerification && (
+            {(requiresVerification || resetStage === 'verify') && (
               <div className="space-y-2">
-                <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2">Código de verificación</label>
+                <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2">{resetStage === 'verify' ? 'Código enviado a tu celular' : 'Código de verificación'}</label>
                 <input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" required value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" className="w-full bg-light-accent rounded-2xl py-4 px-5 tracking-[.5em] text-center" />
               </div>
             )}
 
-            {!requiresVerification && <div className="space-y-2">
+            {!requiresVerification && resetStage !== 'verify' && resetStage !== 'request' && <div className="space-y-2">
               <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2">{t('AUTH.PASSWORD')}</label>
               <div className="relative group">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 opacity-30 group-focus-within:text-light-primary transition-colors" size={18} />
@@ -334,7 +385,7 @@ export const User: React.FC = () => {
                 </button>
               </div>
               
-              {!isLogin && (
+              {!isLogin && !resetStage && (
                 <div className="mt-4 space-y-4 px-2">
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-[10px] uppercase font-bold tracking-widest opacity-40">{t('AUTH.STRENGTH')}</span>
@@ -369,22 +420,24 @@ export const User: React.FC = () => {
               )}
             </div>}
 
+            {isLogin && !resetStage && captchaRequired && <div className="space-y-2"><p className="text-xs opacity-60">Completá la verificación para continuar.</p><div ref={captchaContainer} /><button type="button" onClick={() => { setCaptchaToken(''); if (captchaWidgetId.current) window.turnstile?.reset(captchaWidgetId.current); }} className="text-xs underline">Renovar captcha</button></div>}
+
             <button 
-              disabled={loading}
+              disabled={loading || (isLogin && !resetStage && captchaRequired && !captchaToken)}
               className="w-full bg-light-primary text-white py-4 rounded-2xl font-bold tracking-[.2em] uppercase text-xs flex items-center justify-center gap-3 group hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-xl shadow-light-primary/20"
             >
               {loading ? (
                 <Loader2 size={16} className="animate-spin" />
               ) : (
                 <>
-              {requiresVerification ? 'Confirmar correo' : isLogin ? t('AUTH.LOGIN_BTN') : t('AUTH.REGISTER_BTN')}
+              {requiresVerification ? 'Confirmar correo' : resetStage === 'request' ? 'Enviar código SMS' : resetStage === 'verify' ? 'Confirmar celular' : resetStage === 'change' ? 'Cambiar contraseña' : isLogin ? t('AUTH.LOGIN_BTN') : t('AUTH.REGISTER_BTN')}
                   <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
                 </>
               )}
             </button>
           </form>
 
-          {!requiresVerification && (
+          {!requiresVerification && !resetStage && (
             <div className="mt-6 flex justify-center">
               <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
                 <GoogleLogin onSuccess={(response) => handleGoogleSuccess(response.credential)} onError={() => setError('No se pudo abrir Google.')} />
@@ -392,11 +445,7 @@ export const User: React.FC = () => {
             </div>
           )}
 
-          <div className="mt-10 text-center">
-            <a href="#" className="text-[10px] font-bold uppercase tracking-[.3em] opacity-30 hover:opacity-100 transition-opacity">
-              {t('AUTH.FORGOT_PASSWORD')}
-            </a>
-          </div>
+          <div className="mt-10 text-center">{!resetStage ? <button type="button" onClick={() => { setIsLogin(true); setResetStage('request'); setError(null); setSuccess(null); setCaptchaRequired(false); }} className="text-[10px] font-bold uppercase tracking-[.3em] opacity-50 hover:opacity-100 transition-opacity">{t('AUTH.FORGOT_PASSWORD')}</button> : <button type="button" onClick={() => { setResetStage(null); setResetToken(''); setVerificationCode(''); setError(null); setSuccess(null); }} className="text-[10px] font-bold uppercase tracking-[.3em] opacity-50 hover:opacity-100 transition-opacity">Volver a iniciar sesión</button>}</div>
         </div>
       </motion.div>
     </section>

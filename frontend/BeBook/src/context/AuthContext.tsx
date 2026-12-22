@@ -9,6 +9,8 @@ interface UserInfo {
   name: string;
   pseudonym?: string;
   email: string;
+  phone?: string;
+  phoneVerified?: boolean;
   token: string;
   isAdmin: boolean;
   avatar?: string;

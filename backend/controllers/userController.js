@@ -5,10 +5,27 @@ const { logActivity } = require('./activityController');
 const { OAuth2Client } = require('google-auth-library');
 const crypto = require('crypto');
 const { sendVerificationCode } = require('../services/emailService');
+const LoginAttempt = require('../models/LoginAttempt');
+const { hashValue, verifyTurnstile, sendSms } = require('../services/securityService');
 
 const GOOGLE_CLIENT_ID = '179075373398-m4luve9oitf58ldl8ldu1ff84mk993b2.apps.googleusercontent.com';
 const ADMIN_EMAIL = 'agustinnicolasgallardorios@gmail.com';
 const client = new OAuth2Client(GOOGLE_CLIENT_ID);
+const sameHash = (left, right) => {
+  if (!left || !right || left.length !== right.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(left), Buffer.from(right));
+};
+const validPhone = phone => /^\+[1-9]\d{7,14}$/.test(phone);
+const validStrongPassword = password => typeof password === 'string' && password.length >= 10 && /[A-Z]/.test(password) && /\d/.test(password) && /[!@#$%^&*(),.?":{}|<>]/.test(password);
+const genericResetMessage = 'Si la cuenta existe y tiene un celular verificado, recibirás un código por SMS.';
+
+const loginAttemptKey = (email, ip) => hashValue(`${email.toLowerCase()}|${ip || 'unknown'}|${process.env.JWT_SECRET}`);
+
+const increaseLoginAttempts = async key => LoginAttempt.findOneAndUpdate(
+  { key },
+  { $inc: { attempts: 1 }, $setOnInsert: { expiresAt: new Date(Date.now() + 15 * 60 * 1000) } },
+  { upsert: true, new: true, setDefaultsOnInsert: true }
+);
 
 /**
  * @desc    Auth user with Google
@@ -54,11 +71,20 @@ const googleAuth = asyncHandler(async (req, res) => {
  */
 const authUser = asyncHandler(async (req, res) => {
   const email = req.body.email ? req.body.email.toLowerCase() : '';
-  const { password } = req.body;
+  const { password, captchaToken } = req.body;
+  const attemptKey = loginAttemptKey(email, req.ip);
+  const currentAttempts = await LoginAttempt.findOne({ key: attemptKey });
+  if ((currentAttempts?.attempts || 0) >= 3) {
+    if (!captchaToken) return res.status(401).json({ message: 'Completá el captcha para continuar.', captchaRequired: true });
+    let captchaIsValid = false;
+    try { captchaIsValid = await verifyTurnstile(captchaToken, req.ip); }
+    catch (error) { return res.status(503).json({ message: error.message }); }
+    if (!captchaIsValid) return res.status(401).json({ message: 'El captcha venció o no es válido.', captchaRequired: true });
+  }
   
   const user = await User.findOne({ email });
 
-  if (user && (await user.matchPassword(password))) {
+  if (user?.password && (await user.matchPassword(password))) {
     if (!user.emailVerified) {
       res.status(403);
       throw new Error('Confirma tu correo antes de iniciar sesión');
@@ -67,11 +93,100 @@ const authUser = asyncHandler(async (req, res) => {
       user.isAdmin = true;
       await user.save();
     }
+    await LoginAttempt.deleteOne({ key: attemptKey });
     res.json(formatUserResponse(user));
   } else {
+    const attempts = await increaseLoginAttempts(attemptKey);
     res.status(401);
-    throw new Error('Email o contraseña inválidos');
+    return res.json({ message: 'Email o contraseña inválidos', captchaRequired: attempts.attempts >= 3 });
   }
+});
+
+const sendPhoneVerificationCode = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select('+phoneVerificationCodeHash +phoneVerificationExpiresAt +phoneVerificationAttempts +phoneVerificationSentAt');
+  if (!user || !validPhone(user.phone)) { res.status(400); throw new Error('Guardá un celular en formato internacional (+549...) antes de pedir el código.'); }
+  if (user.phoneVerificationSentAt && Date.now() - user.phoneVerificationSentAt.getTime() < 60_000) { res.status(429); throw new Error('Esperá un minuto antes de pedir otro código.'); }
+  const code = crypto.randomInt(100000, 1000000).toString();
+  user.phoneVerificationCodeHash = hashValue(code);
+  user.phoneVerificationExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  user.phoneVerificationSentAt = new Date();
+  user.phoneVerificationAttempts = 0;
+  await user.save();
+  try { await sendSms(user.phone, `BeBook: tu código para verificar el celular es ${code}. Vence en 10 minutos.`); }
+  catch (error) { user.phoneVerificationCodeHash = undefined; user.phoneVerificationExpiresAt = undefined; user.phoneVerificationSentAt = null; await user.save(); throw error; }
+  res.json({ message: 'Enviamos un código al celular de la cuenta.' });
+});
+
+const verifyPhone = asyncHandler(async (req, res) => {
+  const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
+  const user = await User.findById(req.user._id).select('+phoneVerificationCodeHash +phoneVerificationExpiresAt +phoneVerificationAttempts');
+  if (!user || !/^\d{6}$/.test(code) || !user.phoneVerificationCodeHash || user.phoneVerificationExpiresAt < new Date() || user.phoneVerificationAttempts >= 5) {
+    res.status(400); throw new Error('El código venció o no es válido.');
+  }
+  if (!sameHash(hashValue(code), user.phoneVerificationCodeHash)) {
+    user.phoneVerificationAttempts += 1; await user.save(); res.status(400); throw new Error('El código no coincide.');
+  }
+  const duplicate = await User.exists({ _id: { $ne: user._id }, phone: user.phone, phoneVerified: true });
+  if (duplicate) { res.status(409); throw new Error('Ese celular ya está verificado en otra cuenta.'); }
+  user.phoneVerified = true;
+  user.phoneVerificationCodeHash = undefined;
+  user.phoneVerificationExpiresAt = undefined;
+  user.phoneVerificationSentAt = null;
+  user.phoneVerificationAttempts = 0;
+  await user.save();
+  res.json({ message: 'Celular verificado.', phone: user.phone, phoneVerified: true });
+});
+
+const requestPasswordReset = asyncHandler(async (req, res) => {
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const requestLimit = await increaseLoginAttempts(loginAttemptKey('password-reset', req.ip));
+  if (requestLimit.attempts > 3) return res.json({ message: genericResetMessage });
+  const user = await User.findOne({ email, phoneVerified: true }).select('+passwordResetLastSentAt +passwordResetCodeHash +passwordResetExpiresAt +passwordResetAttempts');
+  if (!user || !user.phone) return res.json({ message: genericResetMessage });
+  if (user.passwordResetLastSentAt && Date.now() - user.passwordResetLastSentAt.getTime() < 60_000) return res.json({ message: genericResetMessage });
+  const code = crypto.randomInt(100000, 1000000).toString();
+  user.passwordResetCodeHash = hashValue(code);
+  user.passwordResetExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  user.passwordResetAttempts = 0;
+  user.passwordResetLastSentAt = new Date();
+  await user.save();
+  try { await sendSms(user.phone, `BeBook: tu código para cambiar la contraseña es ${code}. Vence en 10 minutos.`); }
+  catch (error) { user.passwordResetCodeHash = undefined; user.passwordResetExpiresAt = undefined; await user.save(); console.error('Password reset SMS delivery failed:', error.message); }
+  res.json({ message: genericResetMessage });
+});
+
+const verifyPasswordResetCode = asyncHandler(async (req, res) => {
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
+  const user = await User.findOne({ email, phoneVerified: true }).select('+passwordResetCodeHash +passwordResetExpiresAt +passwordResetAttempts');
+  if (!user || !/^\d{6}$/.test(code) || !user.passwordResetCodeHash || user.passwordResetExpiresAt < new Date() || user.passwordResetAttempts >= 5) {
+    res.status(400); throw new Error('El código venció o no es válido.');
+  }
+  if (!sameHash(hashValue(code), user.passwordResetCodeHash)) {
+    user.passwordResetAttempts += 1; await user.save(); res.status(400); throw new Error('El código no coincide.');
+  }
+  const resetToken = crypto.randomBytes(32).toString('hex');
+  user.passwordResetCodeHash = undefined;
+  user.passwordResetTokenHash = hashValue(resetToken);
+  user.passwordResetTokenExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  await user.save();
+  res.json({ resetToken });
+});
+
+const resetPassword = asyncHandler(async (req, res) => {
+  const { resetToken, password } = req.body;
+  if (!validStrongPassword(password)) { res.status(400); throw new Error('La contraseña debe tener 10 caracteres, una mayúscula, un número y un símbolo.'); }
+  const tokenHash = typeof resetToken === 'string' ? hashValue(resetToken) : '';
+  const user = await User.findOne({ passwordResetTokenHash: tokenHash, passwordResetTokenExpiresAt: { $gt: new Date() } }).select('+passwordResetTokenHash +passwordResetTokenExpiresAt');
+  if (!user) { res.status(400); throw new Error('La verificación venció. Solicitá un nuevo código.'); }
+  user.password = password;
+  user.passwordChangedAt = new Date();
+  user.passwordResetTokenHash = undefined;
+  user.passwordResetTokenExpiresAt = undefined;
+  user.passwordResetExpiresAt = undefined;
+  user.passwordResetAttempts = 0;
+  await user.save();
+  res.json({ message: 'Contraseña actualizada. Ya podés iniciar sesión.' });
 });
 
 /**
@@ -152,6 +267,8 @@ const getUserProfile = asyncHandler(async (req, res) => {
     pseudonym: user.pseudonym || user.name,
     email: user.email,
     isAdmin: user.isAdmin,
+    phone: user.phone || '',
+    phoneVerified: Boolean(user.phoneVerified),
     avatar: user.avatar,
     readingStats: user.readingStats,
     subscription: user.subscription,
@@ -180,9 +297,16 @@ const updateUserProfile = asyncHandler(async (req, res) => {
     user.pseudonym = pseudonym;
   }
   user.avatar = req.body.avatar || user.avatar;
+  if (typeof req.body.phone === 'string') {
+    const phone = req.body.phone.trim();
+    if (phone && !validPhone(phone)) { res.status(400); throw new Error('Ingresá el celular con formato internacional, por ejemplo +5493511234567.'); }
+    if (phone !== user.phone) { user.phone = phone; user.phoneVerified = false; user.phoneVerificationCodeHash = undefined; user.phoneVerificationExpiresAt = undefined; }
+  }
   
   if (req.body.password) {
+    if (!validStrongPassword(req.body.password)) { res.status(400); throw new Error('La contraseña debe tener 10 caracteres, una mayúscula, un número y un símbolo.'); }
     user.password = req.body.password;
+    user.passwordChangedAt = new Date();
   }
   
   if (req.body.subscription) {
@@ -198,6 +322,8 @@ const updateUserProfile = asyncHandler(async (req, res) => {
     ...formatUserResponse(updatedUser),
     readingStats: updatedUser.readingStats,
     subscription: updatedUser.subscription,
+    phone: updatedUser.phone || '',
+    phoneVerified: Boolean(updatedUser.phoneVerified),
     paymentMethods: updatedUser.paymentMethods,
   });
 });
@@ -285,6 +411,8 @@ const formatUserResponse = (user) => ({
   name: user.name,
   pseudonym: user.pseudonym || user.name,
   email: user.email,
+  phone: user.phone || '',
+  phoneVerified: Boolean(user.phoneVerified),
   isAdmin: user.isAdmin,
   avatar: user.avatar,
   token: generateToken(user._id),
@@ -292,5 +420,6 @@ const formatUserResponse = (user) => ({
 
 module.exports = { 
   authUser, registerUser, verifyEmail, getUserProfile, updateUserProfile,
-  googleAuth, addPaymentMethod, updatePaymentMethod, deletePaymentMethod 
+  googleAuth, addPaymentMethod, updatePaymentMethod, deletePaymentMethod,
+  sendPhoneVerificationCode, verifyPhone, requestPasswordReset, verifyPasswordResetCode, resetPassword,
 };

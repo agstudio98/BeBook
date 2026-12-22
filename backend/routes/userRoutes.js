@@ -4,6 +4,11 @@ const {
   authUser, 
   registerUser, 
   verifyEmail,
+  sendPhoneVerificationCode,
+  verifyPhone,
+  requestPasswordReset,
+  verifyPasswordResetCode,
+  resetPassword,
   getUserProfile, 
   updateUserProfile,
   googleAuth,
@@ -25,6 +30,11 @@ router.post('/login', authUser);
 router.post('/google', googleAuth);
 router.post('/', registerUser);
 router.post('/verify-email', verifyEmail);
+router.post('/phone/send-code', protect, sendPhoneVerificationCode);
+router.post('/phone/verify-code', protect, verifyPhone);
+router.post('/password-reset/request', requestPasswordReset);
+router.post('/password-reset/verify', verifyPasswordResetCode);
+router.post('/password-reset/complete', resetPassword);
 
 // Payment Routes (Must be before /profile to avoid conflicts if needed, though they are distinct paths)
 router.post('/payments', protect, addPaymentMethod);

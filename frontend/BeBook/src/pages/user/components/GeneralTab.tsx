@@ -10,6 +10,13 @@ interface GeneralTabProps {
   setPseudonym: (val: string) => void;
   email: string;
   setEmail: (val: string) => void;
+  phone: string;
+  setPhone: (val: string) => void;
+  phoneVerified: boolean;
+  phoneCode: string;
+  setPhoneCode: (val: string) => void;
+  onSendPhoneCode: () => void;
+  onVerifyPhone: () => void;
   avatar: string;
   setAvatar: (val: string) => void;
   loading: boolean;
@@ -28,6 +35,13 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   setPseudonym,
   email,
   setEmail,
+  phone,
+  setPhone,
+  phoneVerified,
+  phoneCode,
+  setPhoneCode,
+  onSendPhoneCode,
+  onVerifyPhone,
   avatar,
   setAvatar,
   loading,
@@ -92,6 +106,12 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
                 className="w-full bg-light-accent border-none rounded-2xl py-4 pl-12 pr-4 focus:ring-2 ring-light-primary/20 transition-all font-body italic text-light-text" 
               />
             </div>
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2 text-light-text">Celular para recuperar la contraseña</label>
+            <input type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+5493511234567" className="w-full bg-light-accent border-none rounded-2xl py-4 px-5 focus:ring-2 ring-light-primary/20 font-body italic" />
+            <p className="text-xs opacity-60">Usá formato internacional con + y código de país. Estado: {phoneVerified ? 'verificado' : 'pendiente de verificación'}.</p>
+            {!phoneVerified && <div className="flex flex-wrap gap-3"><button type="button" onClick={onSendPhoneCode} className="rounded-xl border border-light-primary/20 px-4 py-3 text-xs font-bold uppercase tracking-wider">Enviar código SMS</button><div className="flex gap-2"><input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={phoneCode} onChange={e => setPhoneCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" className="w-32 rounded-xl bg-light-accent px-4 text-center tracking-widest" /><button type="button" onClick={onVerifyPhone} className="rounded-xl bg-light-primary px-4 py-3 text-xs font-bold uppercase tracking-wider text-white">Verificar</button></div></div>}
           </div>
           <div className="space-y-2">
             <label className="text-[10px] font-bold uppercase tracking-widest opacity-40 ml-2 text-light-text">Seudónimo público</label>

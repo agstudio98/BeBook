@@ -57,6 +57,9 @@ export const Profile: React.FC = () => {
   const [name, setName] = useState(user?.name || '');
   const [pseudonym, setPseudonym] = useState(user?.pseudonym || user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [phoneVerified, setPhoneVerified] = useState(Boolean(user?.phoneVerified));
+  const [phoneCode, setPhoneCode] = useState('');
   const [avatar, setAvatar] = useState(user?.avatar || '');
 
   // Booking Edit State
@@ -98,6 +101,8 @@ export const Profile: React.FC = () => {
       setName(user.name);
       setPseudonym(user.pseudonym || user.name);
       setEmail(user.email);
+      setPhone(user.phone || '');
+      setPhoneVerified(Boolean(user.phoneVerified));
       setAvatar(user.avatar || '');
       fetchData();
     }
@@ -111,15 +116,43 @@ export const Profile: React.FC = () => {
     setLoading(true);
     setMsg(null);
     try {
-      const payload = dataToUpdate || { name, pseudonym, email, avatar };
+      const payload = dataToUpdate || { name, pseudonym, email, avatar, phone };
       const { data } = await API.put('/users/profile', payload);
       updateUser({ ...data, token: user?.token });
       setFullProfile(data);
+      setPhone(data.phone || '');
+      setPhoneVerified(Boolean(data.phoneVerified));
       setMsg({ type: 'success', text: 'Operación realizada con éxito' });
     } catch (err: any) {
       setMsg({ type: 'error', text: err.response?.data?.message || 'Error al actualizar' });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const sendPhoneCode = async () => {
+    try {
+      const { data } = await API.put('/users/profile', { name, pseudonym, email, avatar, phone });
+      updateUser({ ...data, token: user?.token });
+      setFullProfile(data);
+      setPhoneVerified(Boolean(data.phoneVerified));
+      await API.post('/users/phone/send-code');
+      setMsg({ type: 'success', text: 'Enviamos un código al celular guardado.' });
+    } catch (err: any) {
+      setMsg({ type: 'error', text: err.response?.data?.message || 'No se pudo enviar el SMS.' });
+    }
+  };
+
+  const verifyPhoneCode = async () => {
+    try {
+      const { data } = await API.post('/users/phone/verify-code', { code: phoneCode });
+      setPhoneVerified(true);
+      setPhoneCode('');
+      updateUser({ ...user, ...data, token: user?.token });
+      setFullProfile((current: any) => ({ ...current, ...data }));
+      setMsg({ type: 'success', text: 'Celular verificado.' });
+    } catch (err: any) {
+      setMsg({ type: 'error', text: err.response?.data?.message || 'No se pudo verificar el celular.' });
     }
   };
 
@@ -341,6 +374,7 @@ export const Profile: React.FC = () => {
                 {activeTab === 'general' && (
                   <GeneralTab 
                     user={user} name={name} setName={setName} pseudonym={pseudonym} setPseudonym={setPseudonym} email={email} setEmail={setEmail}
+                    phone={phone} setPhone={setPhone} phoneVerified={phoneVerified} phoneCode={phoneCode} setPhoneCode={setPhoneCode} onSendPhoneCode={sendPhoneCode} onVerifyPhone={verifyPhoneCode}
                     avatar={avatar} setAvatar={setAvatar} loading={loading} onUpdate={handleUpdateProfile} 
                   />
                 )}
