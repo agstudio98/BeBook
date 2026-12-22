@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 
-const baseUrl = () => (process.env.FRONTEND_URL || '').replace(/\/$/, '');
-const backendUrl = () => (process.env.BACKEND_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
+const baseUrl = () => (process.env.FRONTEND_URL || 'https://bebook-frontend.onrender.com').replace(/\/$/, '');
+const backendUrl = () => (process.env.BACKEND_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'https://bebook-backend.onrender.com').replace(/\/$/, '');
 
 const mercadoPagoRequest = async (path, options = {}) => {
   if (!process.env.MP_ACCESS_TOKEN) throw new Error('Mercado Pago todavía no está configurado en el servidor.');
