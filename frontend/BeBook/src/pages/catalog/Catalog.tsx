@@ -25,6 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import API from '../../api/axios';
 import CommentSection from '../../components/CommentSection';
 import { translateProductName, translateProductDescription } from '../../utils/translate';
+import MarketplaceSection from './MarketplaceSection';
 
 /**
  * Product Interface
@@ -378,7 +379,7 @@ export const Catalog: React.FC = () => {
                         ? 'bg-light-primary/20 text-light-primary border-light-primary/20' 
                         : 'bg-black/20 text-white border-white/20'
                       }`}>
-                        {product.isFree ? t('CATALOG.FREE') : `$${product.price}`}
+                        {product.isFree ? t('CATALOG.FREE') : new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(product.price)}
                       </span>
                     </div>
 
@@ -662,6 +663,7 @@ export const Catalog: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+      <MarketplaceSection />
     </section>
   );
 };
