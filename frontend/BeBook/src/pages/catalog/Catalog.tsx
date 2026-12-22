@@ -50,6 +50,7 @@ interface Product {
   isCommunityProduct?: boolean;
   status?: 'pending' | 'approved' | 'rejected';
   reviewNote?: string;
+  submissionId?: string;
 }
 
 /** Decorative, inline SVG cover used in place of remote product photography. */
@@ -138,12 +139,13 @@ export const Catalog: React.FC = () => {
     if (!user) { setCommunityProducts([]); return; }
     API.get('/products/submissions/mine').then(({ data }) => setCommunityProducts(Array.isArray(data.submissions) ? data.submissions : [])).catch(error => console.error('No se pudieron cargar tus publicaciones', error));
   }, [user]);
-  const ownUnapprovedProducts: Product[] = communityProducts.filter(product => product.status !== 'approved').map(product => ({
-    _id: product._id, name: product.name, author: product.author, image: product.image, description: product.description,
+  const ownedSubmissionIds = new Set(communityProducts.map(product => product.publishedProduct).filter((id): id is string => Boolean(id)));
+  const ownSubmissionProducts: Product[] = communityProducts.map(product => ({
+    _id: product.publishedProduct || product._id, submissionId: product._id, name: product.name, author: product.author, image: product.image, description: product.description,
     category: product.category, type: 'Libro' as const, price: product.price, isFree: false, rating: 0, numReviews: 0,
     tags: product.tags, sellerPseudonym: product.sellerPseudonym, status: product.status, reviewNote: product.reviewNote, isUserSubmitted: true,
   }));
-  const catalogProducts: Product[] = [...products, ...ownUnapprovedProducts].filter(product => {
+  const catalogProducts: Product[] = [...products.filter(product => !ownedSubmissionIds.has(product._id)), ...ownSubmissionProducts].filter(product => {
     const normalizedKeyword = keyword.trim().toLocaleLowerCase();
     const matchesKeyword = !normalizedKeyword || [product.name, product.author, product.description, product.sellerPseudonym || '', ...(product.tags || [])].some(value => value.toLocaleLowerCase().includes(normalizedKeyword));
     const matchesType = activeType === 'Todos' || product.type === activeType;
@@ -154,6 +156,23 @@ export const Catalog: React.FC = () => {
     const { data } = await API.post('/products/submissions', item);
     setCommunityProducts(current => [data, ...current]);
     return data as UserProduct;
+  };
+  const updateCommunityProduct = async (submissionId: string, item: Omit<UserProduct, '_id' | 'sellerPseudonym' | 'status' | 'reviewNote'>) => {
+    const previousSubmission = communityProducts.find(product => product._id === submissionId);
+    const { data } = await API.put(`/products/submissions/${submissionId}`, item);
+    setCommunityProducts(current => current.map(product => product._id === submissionId ? data : product));
+    if (previousSubmission?.publishedProduct) setProducts(current => current.filter(product => product._id !== previousSubmission.publishedProduct));
+    return data as UserProduct;
+  };
+  const deleteCommunityProduct = async (submissionId: string) => {
+    if (!window.confirm('¿Querés eliminar esta publicación?')) return;
+    try {
+      await API.delete(`/products/submissions/${submissionId}`);
+      setCommunityProducts(current => current.filter(product => product._id !== submissionId));
+      setSelectedProduct(current => current?.submissionId === submissionId ? null : current);
+    } catch (error: any) {
+      window.alert(error.response?.data?.message || 'No se pudo eliminar la publicación.');
+    }
   };
 
   // --- Purchase State Management ---
@@ -446,12 +465,13 @@ export const Catalog: React.FC = () => {
                     <h3 className="text-xl font-heading italic truncate">{translateProductName(product.name, t, i18n.language)}</h3>
                     <p className="text-xs font-bold tracking-widest uppercase opacity-60 truncate">{product.author}</p>
                     {product.sellerPseudonym && <p className="text-[10px] uppercase tracking-wider text-light-primary">Vendedor: {product.sellerPseudonym}</p>}
-                    {product.status === 'pending' && <span className="mt-2 inline-flex rounded-full bg-amber-100 px-3 py-1 text-[9px] font-bold uppercase tracking-widest text-amber-900">En revisión</span>}
-                    {product.status === 'rejected' && <div className="mt-2"><span className="inline-flex rounded-full bg-red-100 px-3 py-1 text-[9px] font-bold uppercase tracking-widest text-red-800">Rechazado</span>{product.reviewNote && <p className="mt-1 line-clamp-2 text-[10px] text-red-700">{product.reviewNote}</p>}</div>}
-                    {product.sellerPseudonym && <p className="text-[10px] uppercase tracking-wider text-light-primary">Vendedor: {product.sellerPseudonym}</p>}
                     {product.status === 'pending' && <span className="mt-2 inline-flex rounded-full bg-amber-100 px-3 py-1 text-[9px] font-bold uppercase tracking-widest text-amber-800">En revisión</span>}
                     {product.status === 'rejected' && <div className="mt-2"><span className="inline-flex rounded-full bg-red-100 px-3 py-1 text-[9px] font-bold uppercase tracking-widest text-red-800">Rechazado</span>{product.reviewNote && <p className="mt-1 line-clamp-2 text-[10px] text-red-700">{product.reviewNote}</p>}</div>}
                     {product.tags?.length ? <div className="mt-2 flex flex-wrap gap-1">{product.tags.map(tag => <span key={tag} className="rounded-full bg-light-primary/10 px-2 py-1 text-[9px] font-semibold">#{tag}</span>)}</div> : null}
+                    {product.submissionId && <div className="mt-3 flex items-center gap-2" onClick={event => event.stopPropagation()}>
+                      {communityProducts.find(item => item._id === product.submissionId) && <ProductUploadModal initialProduct={communityProducts.find(item => item._id === product.submissionId)} onPublish={item => updateCommunityProduct(product.submissionId!, item)} />}
+                      <button onClick={() => void deleteCommunityProduct(product.submissionId!)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Eliminar</button>
+                    </div>}
                   </div>
                 </motion.div>
               ))}

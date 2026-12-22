@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const { getProducts, getProductById, getCategories } = require('../controllers/productController');
-const { createSubmission, getMySubmissions, getModerationQueue, approveSubmission, rejectSubmission } = require('../controllers/productSubmissionController');
+const { createSubmission, getMySubmissions, updateMySubmission, deleteMySubmission, getModerationQueue, approveSubmission, rejectSubmission } = require('../controllers/productSubmissionController');
 const { protect, admin } = require('../middleware/authMiddleware');
 
 router.route('/submissions').post(protect, createSubmission);
 router.route('/submissions/mine').get(protect, getMySubmissions);
+router.route('/submissions/:id').put(protect, updateMySubmission).delete(protect, deleteMySubmission);
 router.route('/moderation').get(protect, admin, getModerationQueue);
 router.route('/moderation/:id/approve').post(protect, admin, approveSubmission);
 router.route('/moderation/:id/reject').post(protect, admin, rejectSubmission);
