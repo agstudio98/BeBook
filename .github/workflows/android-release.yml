@@ -28,6 +28,7 @@ jobs:
         working-directory: frontend/BeBook
         env:
           VITE_API_URL: https://bebook-backend.onrender.com/api
+          VITE_APK_BUILD: "true"
         run: npx vite build
       - name: Configure Capacitor
         working-directory: frontend/BeBook
@@ -44,16 +45,16 @@ jobs:
         run: ./gradlew --no-daemon assembleDebug
       - name: Prepare release asset
         working-directory: frontend/BeBook
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/bebook-v1.0.0.apk"
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/bebook-v1.0.1.apk"
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: BeBook Android 1.0.0
+          tag_name: v1.0.1
+          name: BeBook Android 1.0.1
           generate_release_notes: true
           body: |
-            Android **1.0.0** (versionCode 1), debug APK for installing and testing.
+            Android **1.0.1** (versionCode 2), debug APK for installing and testing.
 
             Source commit: `${{ github.sha }}`.
-          files: ${{ runner.temp }}/bebook-v1.0.0.apk
+          files: ${{ runner.temp }}/bebook-v1.0.1.apk
           fail_on_unmatched_files: true

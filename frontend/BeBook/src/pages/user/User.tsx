@@ -437,7 +437,7 @@ export const User: React.FC = () => {
             </button>
           </form>
 
-          {!requiresVerification && !resetStage && (
+          {!requiresVerification && !resetStage && import.meta.env.VITE_APK_BUILD !== 'true' && (
             <div className="mt-6 flex justify-center">
               <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
                 <GoogleLogin onSuccess={(response) => handleGoogleSuccess(response.credential)} onError={() => setError('No se pudo abrir Google.')} />
