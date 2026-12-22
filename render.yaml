@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: bebook-frontend
+    runtime: static
+    buildCommand: npm install && npm run build
+    staticPublishPath: frontend/BeBook/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
