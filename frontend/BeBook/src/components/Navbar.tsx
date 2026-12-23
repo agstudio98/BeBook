@@ -172,7 +172,7 @@ export const Navbar: React.FC = () => {
             {/* Mobile Action Buttons */}
             <div className="md:hidden flex items-center space-x-4">
               <NotificationBell />
-              <button onClick={() => setIsCartOpen(true) className="p-2 relative">
+              <button onClick={() => setIsCartOpen(true)} className="p-2 relative">
                 <ShoppingBag size={20} />
                 {itemCount > 0 && (
                   <span className="absolute top-1 right-1 w-3 h-3 bg-light-primary text-white text-[7px] font-bold flex items-center justify-center rounded-full">
