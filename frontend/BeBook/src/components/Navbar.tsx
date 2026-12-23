@@ -10,7 +10,6 @@ import {
   X, 
   LogOut, 
   Settings, 
-  LayoutDashboard,
   ShoppingBag 
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -153,11 +152,6 @@ export const Navbar: React.FC = () => {
                           <Link to="/profile" onClick={() => setShowProfileMenu(false)} className="flex items-center gap-4 px-4 py-3 text-xs font-bold tracking-widest uppercase opacity-60 hover:opacity-100 hover:bg-light-primary/5 rounded-xl transition-all">
                             <Settings size={16} /> {t('NAVBAR.SETTINGS')}
                           </Link>
-                          {user?.isAdmin && (
-                            <Link to="/admin" onClick={() => setShowProfileMenu(false)} className="flex items-center gap-4 px-4 py-3 text-xs font-bold tracking-widest uppercase opacity-60 hover:opacity-100 hover:bg-light-primary/5 rounded-xl transition-all">
-                              <LayoutDashboard size={16} /> {t('NAVBAR.ADMIN')}
-                            </Link>
-                          )}
                           <button 
                             onClick={handleLogout}
                             className="w-full flex items-center gap-4 px-4 py-3 text-xs font-bold tracking-widest uppercase text-red-500 opacity-80 hover:opacity-100 hover:bg-red-50 rounded-xl transition-all"
@@ -231,9 +225,6 @@ export const Navbar: React.FC = () => {
                       </div>
                     </div>
                     <Link to="/profile" onClick={() => setIsOpen(false)} className="text-sm font-bold tracking-[.2em] uppercase">{t('NAVBAR.SETTINGS')}</Link>
-                    {user?.isAdmin && (
-                      <Link to="/admin" onClick={() => setIsOpen(false)} className="text-sm font-bold tracking-[.2em] uppercase">{t('NAVBAR.ADMIN')}</Link>
-                    )}
                   </>
                 ) : (
                   <Link to="/auth" onClick={() => setIsOpen(false)} className="text-sm font-bold tracking-[.2em] uppercase text-light-primary">
