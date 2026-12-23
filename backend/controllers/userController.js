@@ -4,9 +4,8 @@ const asyncHandler = require('../middleware/asyncHandler');
 const { logActivity } = require('./activityController');
 const { OAuth2Client } = require('google-auth-library');
 const crypto = require('crypto');
-const { sendVerificationCode } = require('../services/emailService');
 const LoginAttempt = require('../models/LoginAttempt');
-const { hashValue, verifyTurnstile, sendSms } = require('../services/securityService');
+const { hashValue, sendSms } = require('../services/securityService');
 
 const GOOGLE_CLIENT_ID = '179075373398-m4luve9oitf58ldl8ldu1ff84mk993b2.apps.googleusercontent.com';
 const ADMIN_EMAIL = 'agustinnicolasgallardorios@gmail.com';
@@ -18,9 +17,7 @@ const sameHash = (left, right) => {
 const validPhone = phone => /^\+[1-9]\d{7,14}$/.test(phone);
 const validStrongPassword = password => typeof password === 'string' && password.length >= 10 && /[A-Z]/.test(password) && /\d/.test(password) && /[!@#$%^&*(),.?":{}|<>]/.test(password);
 const genericResetMessage = 'Si la cuenta existe y tiene un celular verificado, recibirás un código por SMS.';
-
 const loginAttemptKey = (email, ip) => hashValue(`${email.toLowerCase()}|${ip || 'unknown'}|${process.env.JWT_SECRET}`);
-
 const increaseLoginAttempts = async key => LoginAttempt.findOneAndUpdate(
   { key },
   { $inc: { attempts: 1 }, $setOnInsert: { expiresAt: new Date(Date.now() + 15 * 60 * 1000) } },
@@ -71,34 +68,19 @@ const googleAuth = asyncHandler(async (req, res) => {
  */
 const authUser = asyncHandler(async (req, res) => {
   const email = req.body.email ? req.body.email.toLowerCase() : '';
-  const { password, captchaToken } = req.body;
-  const attemptKey = loginAttemptKey(email, req.ip);
-  const currentAttempts = await LoginAttempt.findOne({ key: attemptKey });
-  if ((currentAttempts?.attempts || 0) >= 3) {
-    if (!captchaToken) return res.status(401).json({ message: 'Completá el captcha para continuar.', captchaRequired: true });
-    let captchaIsValid = false;
-    try { captchaIsValid = await verifyTurnstile(captchaToken, req.ip); }
-    catch (error) { return res.status(503).json({ message: error.message }); }
-    if (!captchaIsValid) return res.status(401).json({ message: 'El captcha venció o no es válido.', captchaRequired: true });
-  }
+  const { password } = req.body;
   
   const user = await User.findOne({ email });
 
   if (user?.password && (await user.matchPassword(password))) {
-    if (!user.emailVerified) {
-      res.status(403);
-      throw new Error('Confirma tu correo antes de iniciar sesión');
-    }
     if (email === ADMIN_EMAIL && !user.isAdmin) {
       user.isAdmin = true;
       await user.save();
     }
-    await LoginAttempt.deleteOne({ key: attemptKey });
     res.json(formatUserResponse(user));
   } else {
-    const attempts = await increaseLoginAttempts(attemptKey);
     res.status(401);
-    return res.json({ message: 'Email o contraseña inválidos', captchaRequired: attempts.attempts >= 3 });
+    return res.json({ message: 'Email o contraseña inválidos' });
   }
 });
 
@@ -209,46 +191,10 @@ const registerUser = asyncHandler(async (req, res) => {
     throw new Error('El usuario ya existe');
   }
 
-  const code = crypto.randomInt(100000, 1000000).toString();
   const user = await User.create({
-    name: name.trim(), pseudonym: typeof req.body.pseudonym === 'string' && req.body.pseudonym.trim() ? req.body.pseudonym.trim() : name.trim(), email, password, emailVerified: false,
-    emailVerificationCodeHash: crypto.createHash('sha256').update(code).digest('hex'),
-    emailVerificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
-    emailVerificationAttempts: 0,
+    name: name.trim(), pseudonym: typeof req.body.pseudonym === 'string' && req.body.pseudonym.trim() ? req.body.pseudonym.trim() : name.trim(), email, password, emailVerified: true,
   });
-  try {
-    await sendVerificationCode(email, code);
-  } catch (error) {
-    await User.deleteOne({ _id: user._id });
-    throw error;
-  }
-  res.status(201).json({ message: 'Código enviado. Ingrésalo para confirmar tu cuenta.', requiresEmailVerification: true });
-});
-
-const verifyEmail = asyncHandler(async (req, res) => {
-  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
-  if (!/^\S+@\S+\.\S+$/.test(email) || !/^\d{6}$/.test(code)) {
-    res.status(400);
-    throw new Error('Correo o código inválido');
-  }
-  const user = await User.findOne({ email }).select('+emailVerificationCodeHash +emailVerificationExpiresAt +emailVerificationAttempts');
-  if (!user || user.emailVerified || !user.emailVerificationCodeHash || user.emailVerificationExpiresAt < new Date() || user.emailVerificationAttempts >= 5) {
-    res.status(400);
-    throw new Error('El código venció o no es válido. Regístrate nuevamente para recibir otro.');
-  }
-  const submittedHash = crypto.createHash('sha256').update(code).digest('hex');
-  if (submittedHash !== user.emailVerificationCodeHash) {
-    user.emailVerificationAttempts += 1;
-    await user.save();
-    res.status(400);
-    throw new Error('Código incorrecto');
-  }
-  user.emailVerified = true;
-  user.emailVerificationCodeHash = undefined;
-  user.emailVerificationExpiresAt = undefined;
-  await user.save();
-  res.json({ message: 'Correo confirmado. Ya puedes iniciar sesión.' });
+  res.status(201).json({ message: 'Cuenta creada. Ya puedes iniciar sesión.', requiresEmailVerification: false });
 });
 
 /**
@@ -341,7 +287,7 @@ const formatUserResponse = (user) => ({
 });
 
 module.exports = { 
-  authUser, registerUser, verifyEmail, getUserProfile, updateUserProfile,
+  authUser, registerUser, getUserProfile, updateUserProfile,
   googleAuth,
   sendPhoneVerificationCode, verifyPhone, requestPasswordReset, verifyPasswordResetCode, resetPassword,
 };

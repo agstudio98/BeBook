@@ -3,7 +3,6 @@ const router = express.Router();
 const { 
   authUser, 
   registerUser, 
-  verifyEmail,
   sendPhoneVerificationCode,
   verifyPhone,
   requestPasswordReset,
@@ -26,7 +25,6 @@ router.use((req, res, next) => {
 router.post('/login', authUser);
 router.post('/google', googleAuth);
 router.post('/', registerUser);
-router.post('/verify-email', verifyEmail);
 router.post('/phone/send-code', protect, sendPhoneVerificationCode);
 router.post('/phone/verify-code', protect, verifyPhone);
 router.post('/password-reset/request', requestPasswordReset);
