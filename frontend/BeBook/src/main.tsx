@@ -30,5 +30,5 @@ if (import.meta.env.VITE_APK_BUILD === 'true') {
 // Site entry point for the latest Android release.
 if (import.meta.env.VITE_APK_BUILD !== 'true') {
   const style = document.createElement('style'); style.textContent = `.apk-site-download{position:fixed;z-index:9998;right:16px;bottom:16px;padding:12px 16px;border-radius:999px;background:#0f172a;color:#fff;text-decoration:none;font:700 13px system-ui,sans-serif;box-shadow:0 8px 24px #0003}.apk-site-download:hover{background:#1d4ed8}`; document.head.appendChild(style);
-  const link=document.createElement('a');link.className='apk-site-download';link.href='https://github.com/agstudio98/BeBook/releases/download/v1.0.2/bebook-v1.0.2.apk';link.textContent='↓ Descargar APK 1.0.2';link.setAttribute('aria-label','Descargar aplicación Android versión 1.0.2');document.body.appendChild(link);
+  const link=document.createElement('a');link.className='apk-site-download';link.href='https://github.com/agstudio98/BeBook/releases/download/v1.0.3/bebook-v1.0.3.apk';link.textContent='↓ Descargar APK 1.0.3';link.setAttribute('aria-label','Descargar aplicación Android versión 1.0.3');document.body.appendChild(link);
 }
