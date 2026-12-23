@@ -39,7 +39,7 @@ const productSchema = new mongoose.Schema(
     price: { type: Number, required: true, default: 0 },
     countInStock: { type: Number, required: true, default: 0 },
     isFree: { type: Boolean, required: true, default: false },
-    pdfUrl: { type: String }, // Only for free/digital items
+    pdfUrl: { type: String, maxlength: 9_500_000 }, // Reviewed digital book file
     rating: { type: Number, required: true, default: 0 },
     numReviews: { type: Number, required: true, default: 0 },
   },

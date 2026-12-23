@@ -36,6 +36,7 @@ interface Product {
   name: string;
   author: string;
   image: string;
+  pdfUrl?: string;
   description: string;
   category: string;
   type: 'Libro' | 'Apunte' | 'Producto';
@@ -134,6 +135,12 @@ export const Catalog: React.FC = () => {
   
   /** @state {Product | null} selectedProduct - Product currently displayed in the detail modal. */
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [readerPage, setReaderPage] = useState(1);
+  const [annotationText, setAnnotationText] = useState('');
+  const [annotations, setAnnotations] = useState<{ page: number; kind: 'highlight' | 'note'; text: string }[]>([]);
+  useEffect(() => { if (!selectedProduct) return; const key = `bebook-annotations-${selectedProduct._id}`; try { setAnnotations(JSON.parse(localStorage.getItem(key) || '[]')); } catch { setAnnotations([]); } setReaderOpen(false); setReaderPage(1); }, [selectedProduct]);
+  const saveAnnotation = (kind: 'highlight' | 'note') => { if (!selectedProduct || !annotationText.trim()) return; const next = [...annotations, { page: readerPage, kind, text: annotationText.trim() }]; setAnnotations(next); localStorage.setItem(`bebook-annotations-${selectedProduct._id}`, JSON.stringify(next)); setAnnotationText(''); };
   const [communityProducts, setCommunityProducts] = useState<UserProduct[]>([]);
   useEffect(() => {
     if (!user) { setCommunityProducts([]); return; }
@@ -142,7 +149,7 @@ export const Catalog: React.FC = () => {
   const ownedSubmissionIds = new Set(communityProducts.map(product => product.publishedProduct).filter((id): id is string => Boolean(id)));
   const ownSubmissionProducts: Product[] = communityProducts.map(product => ({
     _id: product.publishedProduct || product._id, submissionId: product._id, name: product.name, author: product.author, image: product.image, description: product.description,
-    category: product.category, type: 'Libro' as const, price: product.price, isFree: false, rating: 0, numReviews: 0,
+    category: product.category, type: 'Libro' as const, pdfUrl: product.pdfUrl, price: product.price, isFree: false, rating: 0, numReviews: 0,
     tags: product.tags, sellerPseudonym: product.sellerPseudonym, status: product.status, reviewNote: product.reviewNote, isUserSubmitted: true,
   }));
   const catalogProducts: Product[] = [...products.filter(product => !ownedSubmissionIds.has(product._id)), ...ownSubmissionProducts].filter(product => {
@@ -549,8 +556,7 @@ export const Catalog: React.FC = () => {
                 <X size={20} />
               </button>
 
-              {/* Product Image Section */}
-              <div className="w-full md:w-1/2 h-64 md:h-auto overflow-hidden">
+              {readerOpen && selectedProduct.pdfUrl ? <div className="flex min-h-0 flex-1 flex-col bg-stone-100 p-4 sm:p-7"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-light-primary">Lector BeBook</p><h2 className="font-heading text-2xl italic">{selectedProduct.name}</h2></div><button onClick={() => setReaderOpen(false)} className="rounded-xl border px-4 py-2 text-sm">Volver al libro</button></div><iframe title={`Lectura de ${selectedProduct.name}`} src={`${selectedProduct.pdfUrl}#page=${readerPage}&toolbar=1&navpanes=0`} className="min-h-[45vh] flex-1 rounded-xl border-0 bg-white sm:min-h-[55vh]" /><div className="mt-3 flex flex-wrap items-center gap-3"><label className="text-sm">Página <input aria-label="Página actual" type="number" min="1" value={readerPage} onChange={e => setReaderPage(Math.max(1, Number(e.target.value) || 1))} className="w-20 rounded-lg border bg-white p-2" /></label><input value={annotationText} onChange={e => setAnnotationText(e.target.value)} placeholder="Texto seleccionado o nota…" className="min-w-40 flex-1 rounded-lg border bg-white p-2 text-sm" /><button onClick={() => saveAnnotation('highlight')} className="rounded-lg bg-amber-200 px-3 py-2 text-sm font-semibold">Resaltar</button><button onClick={() => saveAnnotation('note')} className="rounded-lg bg-light-primary px-3 py-2 text-sm font-semibold text-white">Anotar</button></div><div className="mt-2 max-h-24 overflow-y-auto text-xs">{annotations.map((item, index) => <p key={index} className="py-1"><b>Pág. {item.page} · {item.kind === 'highlight' ? 'Resaltado' : 'Nota'}:</b> {item.text}</p>)}</div></div> : <><div className="w-full md:w-1/2 h-64 md:h-auto overflow-hidden">
                 {selectedProduct.isUserSubmitted || selectedProduct.isCommunityProduct ? <img src={selectedProduct.image} alt={selectedProduct.name} className="h-full w-full object-cover" /> : <ProductCover type={selectedProduct.type} name={translateProductName(selectedProduct.name, t, i18n.language)} />}
               </div>
 
@@ -602,6 +608,7 @@ export const Catalog: React.FC = () => {
 
                 {/* Main Action Buttons (Download or Buy) */}
                 {selectedProduct.status === 'pending' || selectedProduct.status === 'rejected' ? <p className="mt-8 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">Este libro no se puede comprar hasta que el equipo de BeBook lo apruebe.</p> : <div className="mt-12 flex flex-col sm:flex-row items-center gap-6">
+                  {selectedProduct.pdfUrl && <button onClick={() => setReaderOpen(true)} className="w-full sm:w-auto flex-1 rounded-2xl border border-light-primary bg-white py-5 text-xs font-bold uppercase tracking-widest text-light-primary"><Book size={18} className="mr-2 inline" />Leer en BeBook</button>}
                   {selectedProduct.isFree ? (
                     <a 
                       href={selectedProduct.pdfUrl || '#'} 
@@ -632,7 +639,7 @@ export const Catalog: React.FC = () => {
                     {cartItems.find(i => i._id === selectedProduct._id) ? t('CATALOG.IN_WISHLIST') : t('CATALOG.ADD_WISHLIST')}
                   </button>
                 </div>}
-              </div>
+              </div></>}
             </motion.div>
           </motion.div>
         )}

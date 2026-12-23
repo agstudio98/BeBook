@@ -14,7 +14,7 @@ const hasReadableWords = (value, minWords = 1) => {
   });
 };
 
-const validateSubmission = ({ name, author, image, description, category, tags, price }) => {
+const validateSubmission = ({ name, author, image, pdfUrl, description, category, tags, price }) => {
   const cleanName = typeof name === 'string' ? name.trim() : '';
   const cleanAuthor = typeof author === 'string' ? author.trim() : '';
   const cleanDescription = typeof description === 'string' ? description.trim() : '';
@@ -28,7 +28,9 @@ const validateSubmission = ({ name, author, image, description, category, tags, 
   if (cleanTags.length < 1 || cleanTags.length > 5 || cleanTags.some(tag => !ALLOWED_TAGS.has(tag))) throw Object.assign(new Error('Elegí entre 1 y 5 etiquetas de la lista disponible.'), { status: 400 });
   if (!Number.isFinite(Number(price)) || Number(price) < 1 || Number(price) > 100_000_000) throw Object.assign(new Error('Ingresá un precio válido.'), { status: 400 });
   if (!validImage) throw Object.assign(new Error('La foto del libro no es válida.'), { status: 400 });
-  return { name: cleanName, author: cleanAuthor, image, description: cleanDescription, category: cleanCategory, tags: cleanTags, price: Number(price) };
+  const validPdf = typeof pdfUrl === 'string' && pdfUrl.length <= 9_500_000 && /^data:application\/pdf;base64,[a-z\d+/]+=*$/i.test(pdfUrl);
+  if (!validPdf) throw Object.assign(new Error('Adjuntá un PDF válido de hasta 7 MB.'), { status: 400 });
+  return { name: cleanName, author: cleanAuthor, image, pdfUrl, description: cleanDescription, category: cleanCategory, tags: cleanTags, price: Number(price) };
 };
 
 const createSubmission = asyncHandler(async (req, res) => {
@@ -46,7 +48,7 @@ const updateMySubmission = asyncHandler(async (req, res) => {
   const submission = await ProductSubmission.findOne({ _id: req.params.id, seller: req.user._id });
   if (!submission) { res.status(404); throw new Error('No se encontró tu publicación.'); }
   if (submission.status === 'approving') { res.status(409); throw new Error('La publicación se está moderando. Intentá de nuevo en unos minutos.'); }
-  const data = validateSubmission({ ...req.body, image: req.body.image || submission.image });
+    const data = validateSubmission({ ...req.body, image: req.body.image || submission.image, pdfUrl: req.body.pdfUrl || submission.pdfUrl });
   if (submission.status === 'approved' && submission.publishedProduct) {
     await Product.deleteOne({ _id: submission.publishedProduct });
     submission.publishedProduct = null;
@@ -83,7 +85,7 @@ const approveSubmission = asyncHandler(async (req, res) => {
   if (!submission) { res.status(404); throw new Error('La publicación ya no está pendiente o no existe.'); }
   let publishedProduct;
   try {
-    publishedProduct = await Product.create({ name: submission.name, author: submission.author, image: submission.image, description: submission.description, category: submission.category, type: 'Libro', price: submission.price, countInStock: 1, isFree: false, tags: submission.tags, sellerPseudonym: submission.sellerPseudonym, isCommunityProduct: true });
+    publishedProduct = await Product.create({ name: submission.name, author: submission.author, image: submission.image, pdfUrl: submission.pdfUrl, description: submission.description, category: submission.category, type: 'Libro', price: submission.price, countInStock: 1, isFree: false, tags: submission.tags, sellerPseudonym: submission.sellerPseudonym, isCommunityProduct: true });
     submission.status = 'approved'; submission.reviewedAt = new Date(); submission.publishedProduct = publishedProduct._id;
     await submission.save();
     res.json({ submission, product: publishedProduct });

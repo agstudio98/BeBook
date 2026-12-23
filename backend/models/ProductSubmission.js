@@ -4,6 +4,7 @@ const productSubmissionSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, minlength: 3, maxlength: 60 },
   author: { type: String, required: true, trim: true, maxlength: 80 },
   image: { type: String, required: true, maxlength: 5_500_000 },
+  pdfUrl: { type: String, maxlength: 9_500_000, default: '' },
   description: { type: String, required: true, trim: true, minlength: 5, maxlength: 50 },
   category: { type: String, required: true, trim: true, maxlength: 40 },
   tags: [{ type: String, required: true, trim: true, maxlength: 20 }],
