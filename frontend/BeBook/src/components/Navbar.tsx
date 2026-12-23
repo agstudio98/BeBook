@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CartDrawer } from './CartDrawer';
+import NotificationBell from './NotificationBell';
 
 /**
  * Navbar Component
@@ -93,6 +94,8 @@ export const Navbar: React.FC = () => {
                   <span className="text-[10px] font-bold uppercase">{i18n.language === 'es' ? 'EN' : 'ES'}</span>
                 </button>
 
+                <NotificationBell />
+
                 {/* Cart Access */}
                 <button 
                   onClick={() => setIsCartOpen(true)}
@@ -168,7 +171,8 @@ export const Navbar: React.FC = () => {
 
             {/* Mobile Action Buttons */}
             <div className="md:hidden flex items-center space-x-4">
-              <button onClick={() => setIsCartOpen(true)} className="p-2 relative">
+              <NotificationBell />
+              <button onClick={() => setIsCartOpen(true) className="p-2 relative">
                 <ShoppingBag size={20} />
                 {itemCount > 0 && (
                   <span className="absolute top-1 right-1 w-3 h-3 bg-light-primary text-white text-[7px] font-bold flex items-center justify-center rounded-full">
