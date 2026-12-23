@@ -53,7 +53,7 @@ const orderSchema = mongoose.Schema(
       country: { type: String, required: true },
     },
     paymentMethod: { type: String, required: true, default: 'Mercado Pago' },
-    paymentProvider: { type: String, enum: ['mercadopago', 'legacy'], default: 'mercadopago' },
+    paymentProvider: { type: String, enum: ['mercadopago', 'legacy', 'test'], default: 'mercadopago' },
     paymentStatus: { type: String, enum: ['pending', 'approved', 'rejected', 'cancelled', 'refunded', 'in_process'], default: 'pending' },
     paymentStatusDetail: { type: String, default: '' },
     paymentId: { type: String, default: '', index: true },
@@ -69,6 +69,7 @@ const orderSchema = mongoose.Schema(
     deliveryConfirmation: { type: String, enum: ['pending', 'received', 'issue_reported'], default: 'pending' },
     deliveryIssue: { type: String, default: '' },
     trackingHistory: [{ stage: Number, status: String, message: String, changedAt: { type: Date, default: Date.now } }],
+    isTestOrder: { type: Boolean, default: false, index: true },
   },
   { timestamps: true }
 );

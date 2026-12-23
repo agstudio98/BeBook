@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getMyOrders, addOrderItems, getOrder, mercadopagoWebhook, confirmDelivery, listTrackingOrders, advanceTracking, retryDelivery, listCarrierMessages, createCarrierMessage } = require('../controllers/orderController');
+const { getMyOrders, addOrderItems, getOrder, mercadopagoWebhook, confirmDelivery, listTrackingOrders, createTestTrackingOrder, deleteTestTrackingOrder, advanceTracking, retryDelivery, listCarrierMessages, createCarrierMessage } = require('../controllers/orderController');
 const { protect, admin } = require('../middleware/authMiddleware');
 
 /**
@@ -19,6 +19,8 @@ router.post('/mercadopago/webhook', mercadopagoWebhook);
 router.route('/myorders').get(protect, getMyOrders);
 router.post('/:id/delivery-confirmation', protect, confirmDelivery);
 router.get('/admin/tracking', protect, admin, listTrackingOrders);
+router.post('/admin/tracking/test-order', protect, admin, createTestTrackingOrder);
+router.delete('/admin/tracking/:id/test-order', protect, admin, deleteTestTrackingOrder);
 router.patch('/admin/tracking/:id/advance', protect, admin, advanceTracking);
 router.patch('/admin/tracking/:id/retry', protect, admin, retryDelivery);
 router.get('/admin/carriers/:provider/orders/:orderId/messages', protect, admin, listCarrierMessages);

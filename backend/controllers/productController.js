@@ -13,7 +13,7 @@ const getProducts = asyncHandler(async (req, res) => {
   const page = Number(req.query.pageNumber) || 1;
   const { keyword, type, category } = req.query;
 
-  const searchCriteria = {};
+  const searchCriteria = { isTestOnly: { $ne: true } };
 
   if (keyword) {
     searchCriteria.$or = [
@@ -52,7 +52,7 @@ const getProducts = asyncHandler(async (req, res) => {
  * @param {import('express').Response} res - Express response object.
  */
 const getCategories = asyncHandler(async (req, res) => {
-  const categories = await Product.distinct('category');
+  const categories = await Product.distinct('category', { isTestOnly: { $ne: true } });
   res.json(categories);
 });
 
@@ -64,7 +64,7 @@ const getCategories = asyncHandler(async (req, res) => {
  * @param {import('express').Response} res - Express response object.
  */
 const getProductById = asyncHandler(async (req, res) => {
-  const product = await Product.findById(req.params.id);
+  const product = await Product.findOne({ _id: req.params.id, isTestOnly: { $ne: true } });
   
   if (product) {
     res.json(product);

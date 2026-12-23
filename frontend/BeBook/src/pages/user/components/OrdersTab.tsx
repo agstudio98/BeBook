@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Circle, PackageCheck, Truck } from 'lucide-react';
 import API from '../../../api/axios';
 
-type Order = { _id: string; createdAt: string; orderItems: { name: string; qty: number }[]; totalPrice: number; isPaid: boolean; trackingProvider?: 'oca' | 'andreani'; trackingStage: number; trackingStatus: string; deliveryConfirmation: string; deliveryIssue?: string; trackingHistory: { message: string; changedAt: string }[] };
+type Order = { _id: string; createdAt: string; orderItems: { name: string; qty: number }[]; totalPrice: number; isPaid: boolean; isTestOrder?: boolean; trackingProvider?: 'oca' | 'andreani'; trackingStage: number; trackingStatus: string; deliveryConfirmation: string; deliveryIssue?: string; trackingHistory: { message: string; changedAt: string }[] };
 const phases = ['Preparando el pedido', 'Llegó al centro de distribución', 'Salió del centro de distribución', 'El camión llegó a tu domicilio'];
 
 export default function OrdersTab({ orders, onRefresh }: { orders: Order[]; onRefresh: () => void }) {

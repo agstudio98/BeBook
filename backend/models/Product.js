@@ -25,6 +25,7 @@ const productSchema = new mongoose.Schema(
     author: { type: String, required: true },
     sellerPseudonym: { type: String, trim: true, maxlength: 40, default: '' },
     isCommunityProduct: { type: Boolean, default: false },
+    isTestOnly: { type: Boolean, default: false, index: true },
     tags: [{ type: String, trim: true, maxlength: 20 }],
     image: { type: String, required: true },
     description: { type: String, required: true },

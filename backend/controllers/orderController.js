@@ -41,7 +41,7 @@ const addOrderItems = asyncHandler(async (req, res) => {
   const productMap = new Map(products.map(product => [product._id.toString(), product]));
   const orderItems = normalizedItems.map(({ productId, qty }) => {
     const product = productMap.get(productId);
-    if (product.isFree || !Number.isFinite(product.price) || product.price <= 0) {
+    if (product.isTestOnly || product.isFree || !Number.isFinite(product.price) || product.price <= 0) {
       res.status(400); throw new Error('La orden contiene un producto que no requiere un pago válido.');
     }
     if (product.countInStock < qty) { res.status(409); throw new Error(`${product.name} ya no tiene stock suficiente.`); }
@@ -133,6 +133,24 @@ const listTrackingOrders = asyncHandler(async (_req, res) => {
   res.json(orders);
 });
 
+const createTestTrackingOrder = asyncHandler(async (req, res) => {
+  const provider = req.body.provider;
+  if (!['oca', 'andreani'].includes(provider)) { res.status(400); throw new Error('Seleccioná OCA o Andreani.'); }
+  const customerEmail = String(req.body.customerEmail || '').trim().toLowerCase();
+  const customer = customerEmail ? await User.findOne({ email: customerEmail }) : req.user;
+  if (!customer) { res.status(404); throw new Error('No encontramos esa cuenta. Revisá el correo del comprador.'); }
+  let product = await Product.findOne({ isTestOnly: true });
+  if (!product) product = await Product.create({ name: 'Libro de prueba de seguimiento', author: 'BeBook · pruebas', sellerPseudonym: 'Equipo BeBook', image: 'https://images.unsplash.com/photo-1544947950-fa07a98d237f?q=80&w=900', description: 'Producto interno para probar las cuatro etapas de entrega. No se cobra y no aparece en el catálogo.', category: 'Pruebas', type: 'Libro', price: 100, countInStock: 1, isFree: false, isTestOnly: true });
+  const order = await Order.create({ user: customer._id, orderItems: [{ product: product._id, name: product.name, image: product.image, price: product.price, qty: 1 }], shippingAddress: { address: 'Dirección de prueba', city: 'Córdoba', state: 'Córdoba', postalCode: '5000', country: 'Argentina' }, paymentMethod: 'Pago de prueba (sin cobro)', paymentProvider: 'test', paymentStatus: 'approved', totalPrice: product.price, isPaid: true, paidAt: new Date(), trackingProvider: provider, trackingStage: 1, trackingStatus: 'preparing', deliveryConfirmation: 'pending', trackingHistory: [{ stage: 1, status: 'preparing', message: 'Pedido de prueba marcado como pagado (sin cobro).' }], isTestOrder: true });
+  res.status(201).json(order);
+});
+
+const deleteTestTrackingOrder = asyncHandler(async (req, res) => {
+  const order = await Order.findOneAndDelete({ _id: req.params.id, isTestOrder: true });
+  if (!order) { res.status(404); throw new Error('Pedido de prueba no encontrado.'); }
+  res.json({ message: 'Pedido de prueba eliminado.' });
+});
+
 const advanceTracking = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id);
   if (!order || !order.isPaid) { res.status(404); throw new Error('Pedido pagado no encontrado.'); }
@@ -179,6 +197,8 @@ module.exports = {
   mercadopagoWebhook,
   confirmDelivery,
   listTrackingOrders,
+  createTestTrackingOrder,
+  deleteTestTrackingOrder,
   advanceTracking,
   retryDelivery,
   listCarrierMessages,
