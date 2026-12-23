@@ -4,6 +4,7 @@ const Product = require('../models/Product');
 const asyncHandler = require('../middleware/asyncHandler');
 const { logActivity } = require('./activityController');
 const { createPreference, getPayment, verifyWebhookSignature } = require('../services/mercadoPagoService');
+const CarrierMessage = require('../models/CarrierMessage');
 
 /**
  * @desc    Get logged in user orders
@@ -100,6 +101,12 @@ const mercadopagoWebhook = asyncHandler(async (req, res) => {
   order.paymentMethod = payment.payment_method_id ? `Mercado Pago (${payment.payment_method_id})` : 'Mercado Pago';
   order.isPaid = payment.status === 'approved';
   order.paidAt = order.isPaid ? (order.paidAt || new Date()) : undefined;
+  if (order.isPaid && !order.trackingHistory.length) {
+    order.trackingStage = 1;
+    order.trackingStatus = 'preparing';
+    order.deliveryConfirmation = 'pending';
+    order.trackingHistory.push({ stage: 1, status: 'preparing', message: 'Pago confirmado. El pedido se está preparando.' });
+  }
   await order.save();
   if (!previousPaidState && order.isPaid) {
     await logActivity(order.user, 'PURCHASE', `Compraste ${order.orderItems.length} libro(s) por $${order.totalPrice}`, order._id, order.totalPrice, { count: order.orderItems.length });
@@ -107,9 +114,73 @@ const mercadopagoWebhook = asyncHandler(async (req, res) => {
   res.sendStatus(200);
 });
 
+const confirmDelivery = asyncHandler(async (req, res) => {
+  const order = await Order.findOne({ _id: req.params.id, user: req.user._id, isPaid: true });
+  if (!order) { res.status(404); throw new Error('Pedido no encontrado.'); }
+  if (order.trackingStage !== 4 || order.trackingStatus !== 'arrived_at_home') { res.status(409); throw new Error('El pedido todavía no figura como llegado al domicilio.'); }
+  if (req.body.received === true) {
+    order.deliveryConfirmation = 'received'; order.isDelivered = true; order.deliveredAt = new Date(); order.deliveryIssue = '';
+    order.trackingHistory.push({ stage: 4, status: 'delivered', message: 'El cliente confirmó que recibió el pedido.' });
+  } else {
+    order.deliveryConfirmation = 'issue_reported'; order.trackingStatus = 'delivery_issue'; order.deliveryIssue = String(req.body.note || 'El cliente indicó que todavía no recibió el pedido.').trim().slice(0, 500);
+    order.trackingHistory.push({ stage: 4, status: 'delivery_issue', message: order.deliveryIssue });
+  }
+  await order.save(); res.json(order);
+});
+
+const listTrackingOrders = asyncHandler(async (_req, res) => {
+  const orders = await Order.find({ isPaid: true, isDelivered: false }).populate('user', 'name email').sort({ createdAt: 1 });
+  res.json(orders);
+});
+
+const advanceTracking = asyncHandler(async (req, res) => {
+  const order = await Order.findById(req.params.id);
+  if (!order || !order.isPaid) { res.status(404); throw new Error('Pedido pagado no encontrado.'); }
+  if (order.isDelivered || order.trackingStatus === 'delivery_issue') { res.status(409); throw new Error('Resuelve primero la incidencia de entrega.'); }
+  if (order.trackingStage >= 4) { res.status(409); throw new Error('El pedido ya está en la etapa de entrega al domicilio.'); }
+  const provider = req.body.provider || order.trackingProvider;
+  if (!['oca', 'andreani'].includes(provider)) { res.status(400); throw new Error('Seleccioná OCA o Andreani para el envío.'); }
+  order.trackingProvider = provider; order.trackingStage += 1;
+  const stages = { 2: ['at_distribution_center', 'Llegó al centro de distribución'], 3: ['left_distribution_center', 'Salió del centro de distribución'], 4: ['arrived_at_home', 'El camión llegó al domicilio'] };
+  const [status, label] = stages[order.trackingStage]; order.trackingStatus = status;
+  order.trackingHistory.push({ stage: order.trackingStage, status, message: `${label} · ${provider === 'oca' ? 'OCA' : 'Andreani'}` });
+  await order.save(); res.json(order);
+});
+
+const retryDelivery = asyncHandler(async (req, res) => {
+  const order = await Order.findById(req.params.id);
+  if (!order || !order.isPaid) { res.status(404); throw new Error('Pedido pagado no encontrado.'); }
+  if (order.trackingStatus !== 'delivery_issue') { res.status(409); throw new Error('El pedido no tiene una incidencia de entrega.'); }
+  order.trackingStage = 3; order.trackingStatus = 'left_distribution_center'; order.deliveryConfirmation = 'pending'; order.deliveryIssue = '';
+  order.trackingHistory.push({ stage: 3, status: 'left_distribution_center', message: 'El administrador reprogramó el envío para un nuevo intento de entrega.' });
+  await order.save(); res.json(order);
+});
+
+const listCarrierMessages = asyncHandler(async (req, res) => {
+  const { provider, orderId } = req.params;
+  if (!['oca', 'andreani'].includes(provider)) { res.status(400); throw new Error('Distribuidor inválido.'); }
+  const messages = await CarrierMessage.find({ provider, order: orderId }).sort({ createdAt: 1 });
+  res.json(messages);
+});
+
+const createCarrierMessage = asyncHandler(async (req, res) => {
+  const { provider, orderId } = req.params; const text = String(req.body.text || '').trim();
+  if (!['oca', 'andreani'].includes(provider) || !text || text.length > 2000) { res.status(400); throw new Error('Distribuidor o mensaje inválido.'); }
+  const order = await Order.findById(orderId);
+  if (!order || order.trackingProvider !== provider) { res.status(404); throw new Error('El pedido no pertenece a este distribuidor.'); }
+  const message = await CarrierMessage.create({ provider, order: orderId, sender: req.body.sender === 'distributor' ? 'distributor' : 'admin', text });
+  res.status(201).json(message);
+});
+
 module.exports = { 
   getMyOrders, 
   addOrderItems,
   getOrder,
   mercadopagoWebhook,
+  confirmDelivery,
+  listTrackingOrders,
+  advanceTracking,
+  retryDelivery,
+  listCarrierMessages,
+  createCarrierMessage,
 };

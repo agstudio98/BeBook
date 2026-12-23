@@ -10,6 +10,7 @@ import {
   Check,
   X,
   Calendar as CalendarIcon,
+  PackageCheck,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import API from '../../api/axios';
@@ -23,6 +24,7 @@ import { StatsTab } from './components/StatsTab';
 import { SecurityTab } from './components/SecurityTab';
 import { BookingCalendar } from '../../components/BookingCalendar';
 import CustomDialog from '../../components/CustomDialog';
+import OrdersTab from './components/OrdersTab';
 
 /**
  * Profile Page Component
@@ -197,6 +199,7 @@ export const Profile: React.FC = () => {
   const TABS = [
     { id: 'general', label: t('PROFILE.TABS.GENERAL'), icon: <UserIcon size={16} /> },
     { id: 'turnos', label: t('PROFILE.TABS.BOOKINGS'), icon: <CalendarIcon size={16} /> },
+    { id: 'pedidos', label: 'Mis pedidos', icon: <PackageCheck size={16} /> },
     { id: 'membresia', label: t('PROFILE.TABS.MEMBERSHIP'), icon: <CreditCard size={16} /> },
     { id: 'historial', label: t('PROFILE.TABS.HISTORY'), icon: <History size={16} /> },
     { id: 'stats', label: t('PROFILE.TABS.STATS'), icon: <TrendingUp size={16} /> },
@@ -260,6 +263,7 @@ export const Profile: React.FC = () => {
                 {activeTab === 'turnos' && (
                   <BookingsTab bookings={bookings} onEdit={setEditingBooking} onCancel={cancelBooking} />
                 )}
+                {activeTab === 'pedidos' && <OrdersTab orders={orders as any[]} onRefresh={fetchData} />}
                 {activeTab === 'membresia' && <MembershipTab />}
                 {activeTab === 'historial' && (
                   <HistoryTab 

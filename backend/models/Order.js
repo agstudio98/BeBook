@@ -63,6 +63,12 @@ const orderSchema = mongoose.Schema(
     paidAt: { type: Date },
     isDelivered: { type: Boolean, required: true, default: false },
     deliveredAt: { type: Date },
+    trackingProvider: { type: String, enum: ['oca', 'andreani'] },
+    trackingStage: { type: Number, min: 1, max: 4, default: 1 },
+    trackingStatus: { type: String, enum: ['preparing', 'at_distribution_center', 'left_distribution_center', 'arrived_at_home', 'delivery_issue'], default: 'preparing' },
+    deliveryConfirmation: { type: String, enum: ['pending', 'received', 'issue_reported'], default: 'pending' },
+    deliveryIssue: { type: String, default: '' },
+    trackingHistory: [{ stage: Number, status: String, message: String, changedAt: { type: Date, default: Date.now } }],
   },
   { timestamps: true }
 );
