@@ -1,13 +1,15 @@
 {
-  "name": "bebook-web",
+  "name": "bebook",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "desktop:linux": "pnpm build && electron-builder --linux AppImage",
+    "desktop:windows": "pnpm build && electron-builder --win nsis"
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",
@@ -39,6 +41,19 @@
     "tailwindcss": "^4.2.2",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.58.2",
-    "vite": "^8.0.9"
+    "vite": "^8.0.9",
+    "electron": "^39.2.7",
+    "electron-builder": "^26.0.12"
+  },
+  "main": "desktop/main.cjs",
+  "build": {
+    "appId": "com.agstudio.bebook",
+    "productName": "BeBook",
+    "directories": { "output": "release" },
+    "files": ["dist/**/*", "desktop/**/*", "public/favicon.svg", "package.json"],
+    "extraMetadata": { "main": "desktop/main.cjs" },
+    "linux": { "target": ["AppImage"], "category": "Education", "icon": "assets/icon-only.png", "artifactName": "bebook-${version}.${ext}" },
+    "win": { "target": ["nsis"], "icon": "assets/icon-only.png", "artifactName": "bebook-Setup-${version}.${ext}" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
   }
 }
