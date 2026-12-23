@@ -4,6 +4,7 @@ import { Plus, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import API from '../../api/axios';
+import CustomDialog from '../../components/CustomDialog';
 
 const emptyForm = { name: '', kind: 'Librería', address: '', city: '', province: '', postalCode: '', country: 'Argentina', phone: '', email: '', contactName: '', notes: '' };
 type FormData = typeof emptyForm;
@@ -15,18 +16,19 @@ export default function SucursalSubmissionModal() {
   const [form, setForm] = useState<FormData>(emptyForm);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [successOpen, setSuccessOpen] = useState(false);
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setError(''); setBusy(true);
     try {
       await API.post('/sucursales/submissions', form);
-      setForm(emptyForm); setOpen(false);
-      window.alert('Gracias. La propuesta quedó en moderación; el equipo verificará el lugar y se contactará antes de publicarlo.');
+      setForm(emptyForm); setOpen(false); setSuccessOpen(true);
     } catch (e: any) { setError(e.response?.data?.message || 'No se pudo enviar la propuesta.'); }
     finally { setBusy(false); }
   };
   const set = (key: keyof FormData, value: string) => setForm(current => ({ ...current, [key]: value }));
   const inputClass = 'mt-1 w-full rounded-xl border border-light-primary/15 p-3 text-sm';
   return <>
+    <CustomDialog isOpen={successOpen} onClose={() => setSuccessOpen(false)} type="success" title="Propuesta enviada" message="Gracias. La propuesta quedó en moderación; el equipo verificará el lugar y se contactará antes de publicarlo." confirmText="Entendido" />
     <button onClick={() => user ? setOpen(true) : navigate('/auth')} className="fixed bottom-5 left-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-2xl rounded-bl-md border border-light-primary/10 bg-white px-4 py-3 text-left text-sm font-semibold text-light-primary shadow-xl transition-all hover:-translate-y-1 hover:shadow-2xl sm:bottom-7 sm:left-7 sm:px-5 sm:py-4"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-light-primary text-white"><Plus size={18} /></span><span>¿Tienes una librería o biblioteca?</span></button>
     <AnimatePresence>{open && <motion.div className="fixed inset-0 z-[200] flex items-center justify-center overflow-y-auto bg-black/55 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)}><motion.form onSubmit={submit} onClick={event => event.stopPropagation()} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="relative my-6 w-full max-w-xl rounded-3xl bg-white p-7 shadow-2xl">
       <button type="button" onClick={() => setOpen(false)} aria-label="Cerrar" className="absolute right-5 top-5 rounded-full p-2 hover:bg-gray-100"><X size={20} /></button>
