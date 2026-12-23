@@ -11,6 +11,9 @@ permissions:
 
 jobs:
   build:
+    defaults:
+      run:
+        working-directory: frontend/BeBook
     strategy:
       fail-fast: false
       matrix:
@@ -30,7 +33,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm desktop:${{ matrix.target }}
       - uses: actions/upload-artifact@v4
