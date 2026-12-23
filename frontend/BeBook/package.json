@@ -8,8 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "desktop:linux": "pnpm build && electron-builder --linux AppImage",
-    "desktop:windows": "pnpm build && electron-builder --win nsis"
+    "desktop:linux": "vite build && electron-builder --linux AppImage",
+    "desktop:windows": "vite build && electron-builder --win nsis"
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",
