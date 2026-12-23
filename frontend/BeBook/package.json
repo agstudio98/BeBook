@@ -8,8 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "desktop:linux": "vite build && electron-builder --linux AppImage",
-    "desktop:windows": "vite build && electron-builder --win nsis"
+    "desktop:linux": "electron-builder --linux AppImage",
+    "desktop:windows": "electron-builder --win nsis"
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",
@@ -50,7 +50,7 @@
     "appId": "com.agstudio.bebook",
     "productName": "BeBook",
     "directories": { "output": "release" },
-    "files": ["dist/**/*", "desktop/**/*", "public/favicon.svg", "package.json"],
+    "files": ["desktop/**/*", "public/favicon.svg", "package.json"],
     "extraMetadata": { "main": "desktop/main.cjs" },
     "linux": { "target": ["AppImage"], "category": "Education", "icon": "assets/icon-only.png", "artifactName": "bebook-${version}.${ext}" },
     "win": { "target": ["nsis"], "icon": "assets/icon-only.png", "artifactName": "bebook-Setup-${version}.${ext}" },

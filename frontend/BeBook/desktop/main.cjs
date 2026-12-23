@@ -2,6 +2,7 @@ const { app, BrowserWindow, nativeImage, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const appUrl = 'https://bebook-frontend.onrender.com';
 const appRoot = app.getAppPath();
 const iconPath = path.join(appRoot, 'public', 'favicon.svg');
 const iconSvg = fs.readFileSync(iconPath, 'utf8');
@@ -30,12 +31,12 @@ function createWindow() {
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('file:') && !url.startsWith('data:')) {
+    if (!url.startsWith('file:') && !url.startsWith('data:') && new URL(url).origin !== new URL(appUrl).origin) {
       event.preventDefault();
       shell.openExternal(url);
     }
   });
-  setTimeout(() => window.loadFile(path.join(appRoot, 'dist', 'index.html')), 650);
+  setTimeout(() => window.loadURL(appUrl), 650);
 }
 
 app.whenReady().then(() => {
