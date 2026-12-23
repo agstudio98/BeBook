@@ -28,6 +28,7 @@ import { useAuth } from '../../context/AuthContext';
 import API from '../../api/axios';
 import { BookingCalendar } from '../../components/BookingCalendar';
 import CommentSection from '../../components/CommentSection';
+import SucursalSubmissionModal from './SucursalSubmissionModal';
 
 interface Sucursal {
   _id: string;
@@ -246,6 +247,7 @@ export const Sucursals: React.FC = () => {
 
   return (
     <section className="min-h-screen pt-32 pb-20 px-4 bg-light-bg">
+      <SucursalSubmissionModal />
       <AnimatePresence>
         {notification && (
           <motion.div 

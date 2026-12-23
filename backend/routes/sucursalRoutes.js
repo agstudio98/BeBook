@@ -1,6 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const { getSucursales, getProvinces, getSucursalById } = require('../controllers/sucursalController');
+const { createSucursalSubmission, getSucursalModerationQueue, approveSucursalSubmission, rejectSucursalSubmission } = require('../controllers/sucursalSubmissionController');
+const { protect, admin } = require('../middleware/authMiddleware');
+
+router.route('/submissions').post(protect, createSucursalSubmission);
+router.route('/moderation').get(protect, admin, getSucursalModerationQueue);
+router.route('/moderation/:id/approve').post(protect, admin, approveSucursalSubmission);
+router.route('/moderation/:id/reject').post(protect, admin, rejectSucursalSubmission);
 
 /**
  * @route   GET /api/sucursales/provinces

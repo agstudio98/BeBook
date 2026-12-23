@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Check, ClipboardCheck, Loader2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import API from '../api/axios';
@@ -46,7 +46,7 @@ export default function AdminModeration() {
 
   return <main className="min-h-screen bg-light-bg px-4 pb-20 pt-32 text-light-text sm:px-8">
     <div className="mx-auto max-w-6xl">
-      <div className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between"><div><p className="mb-2 text-xs font-bold uppercase tracking-[.3em] text-light-primary">Administración BeBook</p><h1 className="text-4xl font-heading italic sm:text-5xl">Moderación del catálogo</h1><p className="mt-3 max-w-2xl text-sm opacity-65">Revisá cada publicación antes de que aparezca en la tienda. La aprobación exige confirmar todos los criterios.</p></div><button onClick={() => void loadQueue()} className="rounded-xl border border-light-primary/20 px-5 py-3 text-xs font-bold uppercase tracking-wider">Actualizar cola</button></div>
+      <div className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between"><div><p className="mb-2 text-xs font-bold uppercase tracking-[.3em] text-light-primary">Administración BeBook</p><h1 className="text-4xl font-heading italic sm:text-5xl">Moderación del catálogo</h1><p className="mt-3 max-w-2xl text-sm opacity-65">Revisá cada publicación antes de que aparezca en la tienda. La aprobación exige confirmar todos los criterios.</p><Link to="/admin/sucursales-review" className="mt-4 inline-block rounded-xl border border-light-primary/20 px-4 py-3 text-xs font-bold uppercase tracking-wider">Moderación de librerías y bibliotecas →</Link></div><button onClick={() => void loadQueue()} className="rounded-xl border border-light-primary/20 px-5 py-3 text-xs font-bold uppercase tracking-wider">Actualizar cola</button></div>
       {error && <p role="alert" className="mb-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}{notice && <p role="status" className="mb-5 rounded-xl bg-green-50 p-4 text-sm text-green-800">{notice}</p>}
       {loading ? <div className="flex justify-center py-20"><Loader2 className="animate-spin text-light-primary" /></div> : submissions.length === 0 ? <div className="rounded-3xl border border-light-primary/10 bg-white p-12 text-center"><ClipboardCheck size={40} className="mx-auto mb-4 text-light-primary" /><h2 className="text-xl font-semibold">La cola está vacía</h2><p className="mt-2 text-sm opacity-60">Las nuevas publicaciones aparecerán aquí.</p></div> : <div className="space-y-6">{submissions.map(submission => {
         const selected = checks[submission._id] || { isBook: false, relevantTitle: false, goodCondition: false, lawfulSale: false };
