@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import API from '../../api/axios';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ImagePlus, Plus, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -8,13 +9,13 @@ export type UserProduct = { _id: string; publishedProduct?: string; name: string
 type SubmissionDraft = Omit<UserProduct, '_id' | 'sellerPseudonym' | 'status' | 'reviewNote'>;
 export const PUBLICATION_TAGS = ['Ficción', 'Historia', 'Ciencia', 'Poesía', 'Filosofía', 'Arte', 'Biografía', 'Suspenso', 'Clásicos', 'Infantil', 'Romance', 'Fantasía', 'Terror', 'Aventura', 'Educación'];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const MAX_PDF_BYTES = 7 * 1024 * 1024;
+const MAX_PDF_BYTES = 100 * 1024 * 1024;
 const allowedImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 
 export default function ProductUploadModal({ onPublish, initialProduct }: { onPublish: (product: SubmissionDraft) => Promise<UserProduct>; initialProduct?: UserProduct }) {
   const { user } = useAuth(); const navigate = useNavigate();
   const initialTags = initialProduct?.tags.map(tag => PUBLICATION_TAGS.find(option => option.toLowerCase() === tag.toLowerCase())).filter((tag): tag is string => Boolean(tag)) || [];
-  const [open, setOpen] = useState(false); const [submitting, setSubmitting] = useState(false); const [name, setName] = useState(initialProduct?.name || ''); const [author, setAuthor] = useState(initialProduct?.author || ''); const [category, setCategory] = useState(initialProduct?.category || 'Ficción'); const [price, setPrice] = useState(initialProduct ? String(initialProduct.price) : ''); const [description, setDescription] = useState(initialProduct?.description || ''); const [tags, setTags] = useState<string[]>(initialTags); const [photo, setPhoto] = useState<File | null>(null); const [pdf, setPdf] = useState<File | null>(null); const [preview, setPreview] = useState(initialProduct?.image || ''); const [error, setError] = useState(''); const inputRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false); const [submitting, setSubmitting] = useState(false); const [name, setName] = useState(initialProduct?.name || ''); const [author, setAuthor] = useState(initialProduct?.author || ''); const [category, setCategory] = useState(initialProduct?.category || 'Ficción'); const [price, setPrice] = useState(initialProduct ? String(initialProduct.price) : ''); const [description, setDescription] = useState(initialProduct?.description || ''); const [tags, setTags] = useState<string[]>(initialTags); const [photo, setPhoto] = useState<File | null>(null); const [pdf, setPdf] = useState<File | null>(null); const [uploadProgress, setUploadProgress] = useState(0); const [preview, setPreview] = useState(initialProduct?.image || ''); const [error, setError] = useState(''); const inputRef = useRef<HTMLInputElement>(null);
   const close = () => { setOpen(false); setError(''); };
   const choosePhoto = (file?: File) => {
     if (!file) return;
@@ -33,8 +34,8 @@ export default function ProductUploadModal({ onPublish, initialProduct }: { onPu
     const numericPrice = Number(price);
     if (!Number.isFinite(numericPrice) || numericPrice <= 0 || numericPrice > 100_000_000) { setError('Ingresá un precio válido entre $1 y $100.000.000.'); return; }
     if ((!photo && !initialProduct) || (photo && (!allowedImageTypes.includes(photo.type) || photo.size > MAX_IMAGE_BYTES))) { setError('Tenés que subir una foto JPG, PNG o WEBP de hasta 5 MB.'); return; }
-    if (!pdf && !initialProduct?.pdfUrl) { setError('Adjuntá el PDF del libro (máx. 7 MB).'); return; }
-    if (pdf && (pdf.type !== 'application/pdf' || pdf.size > MAX_PDF_BYTES)) { setError('El archivo debe ser un PDF de hasta 7 MB.'); return; }
+    if (!pdf && !initialProduct?.pdfUrl) { setError('Adjuntá el PDF del libro (máx. 100 MB).'); return; }
+    if (pdf && (pdf.type !== 'application/pdf' || pdf.size > MAX_PDF_BYTES)) { setError('El archivo debe ser un PDF de hasta 100 MB.'); return; }
     setSubmitting(true);
     try {
       let image = initialProduct?.image || '';
@@ -44,7 +45,13 @@ export default function ProductUploadModal({ onPublish, initialProduct }: { onPu
         const context = canvas.getContext('2d'); if (!context) throw new Error('canvas unavailable');
         context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close(); image = canvas.toDataURL('image/webp', 0.82);
       }
-      const pdfUrl = pdf ? await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(pdf); }) : initialProduct!.pdfUrl;
+      let pdfUrl = initialProduct?.pdfUrl || '';
+      if (pdf) {
+        const formData = new FormData(); formData.append('pdf', pdf);
+        const { data } = await API.post('/products/submissions/file', formData, { onUploadProgress: event => setUploadProgress(event.total ? Math.round(event.loaded * 100 / event.total) : 0) });
+        const filePath = String(data.pdfUrl).replace(/^\/api/, '');
+        pdfUrl = API.getUri({ url: filePath });
+      }
       await onPublish({ pdfUrl, name: name.trim().replace(/\s+/g, ' '), author: author.trim(), price: numericPrice, image, description: description.trim(), tags: normalizedTags, category, type: 'Libro', isFree: false, rating: 0, numReviews: 0, isUserSubmitted: true });
       if (!initialProduct) { setName(''); setAuthor(''); setCategory('Ficción'); setPrice(''); setDescription(''); setTags([]); setPhoto(null); setPdf(null); setPreview(''); if (inputRef.current) inputRef.current.value = ''; } close();
     } catch (submissionError: any) { setError(submissionError.response?.data?.message || submissionError.message || 'No se pudo enviar el libro a moderación.'); }
@@ -60,6 +67,6 @@ export default function ProductUploadModal({ onPublish, initialProduct }: { onPu
       <label className="mb-4 block text-sm font-medium">Precio en ARS <span className="text-red-600">*</span><input required type="number" min="1" max="100000000" step="1" value={price} onChange={e => setPrice(e.target.value)} className="mt-1 w-full rounded-xl border p-3" /></label>
       <div className="mb-5"><span className="mb-2 block text-sm font-medium">Foto del producto <span className="text-red-600">*</span></span><input ref={inputRef} required={!initialProduct} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => choosePhoto(e.target.files?.[0])} className="sr-only" /><button type="button" onClick={() => inputRef.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed p-4 text-sm hover:bg-gray-50"><ImagePlus size={18} />{photo ? photo.name : 'Elegir foto JPG, PNG o WEBP (máx. 5 MB)'}</button>{preview && <img src={preview} alt="Vista previa del producto" className="mt-3 h-36 w-full rounded-xl object-cover" />}</div>
       <label className="mb-5 block text-sm font-medium">Archivo PDF <span className="text-red-600">*</span><input required={!initialProduct} type="file" accept="application/pdf,.pdf" onChange={e => setPdf(e.target.files?.[0] || null)} className="mt-2 block w-full rounded-xl border border-dashed p-3 text-sm" />{pdf && <span className="mt-1 block text-xs opacity-60">{pdf.name} · {(pdf.size / 1024 / 1024).toFixed(1)} MB</span>}{initialProduct && !pdf && <span className="mt-1 block text-xs opacity-60">PDF adjunto; elegí otro para reemplazarlo.</span>}</label>
-      {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 lg:col-span-2">{error}</p>}<button disabled={submitting} className="w-full rounded-xl bg-light-primary p-4 text-xs font-bold uppercase tracking-widest text-white disabled:opacity-60 lg:col-span-2">{submitting ? 'Enviando…' : initialProduct ? 'Guardar y enviar a revisión' : 'Enviar a revisión'}</button><p className="mt-3 text-center text-xs opacity-50 lg:col-span-2">La publicación aparecerá en el catálogo después de la aprobación.</p>
+      {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 lg:col-span-2">{error}</p>}<button disabled={submitting} className="w-full rounded-xl bg-light-primary p-4 text-xs font-bold uppercase tracking-widest text-white disabled:opacity-60 lg:col-span-2">{submitting ? pdf ? `Subiendo PDF… ${uploadProgress}%` : 'Enviando…' : initialProduct ? 'Guardar y enviar a revisión' : 'Enviar a revisión'}</button><p className="mt-3 text-center text-xs opacity-50 lg:col-span-2">La publicación aparecerá en el catálogo después de la aprobación.</p>
     </motion.form></motion.div>}</AnimatePresence></>;
 }

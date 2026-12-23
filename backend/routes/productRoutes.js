@@ -3,7 +3,10 @@ const router = express.Router();
 const { getProducts, getProductById, getCategories } = require('../controllers/productController');
 const { createSubmission, getMySubmissions, updateMySubmission, deleteMySubmission, getModerationQueue, approveSubmission, rejectSubmission } = require('../controllers/productSubmissionController');
 const { protect, admin } = require('../middleware/authMiddleware');
+const { uploadProductPdf, streamProductPdf, productPdfUpload } = require('../controllers/productFileController');
 
+router.post('/submissions/file', protect, productPdfUpload, uploadProductPdf);
+router.get('/files/:id', streamProductPdf);
 router.route('/submissions').post(protect, createSubmission);
 router.route('/submissions/mine').get(protect, getMySubmissions);
 router.route('/submissions/:id').put(protect, updateMySubmission).delete(protect, deleteMySubmission);

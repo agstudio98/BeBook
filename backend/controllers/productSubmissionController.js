@@ -28,8 +28,8 @@ const validateSubmission = ({ name, author, image, pdfUrl, description, category
   if (cleanTags.length < 1 || cleanTags.length > 5 || cleanTags.some(tag => !ALLOWED_TAGS.has(tag))) throw Object.assign(new Error('Elegí entre 1 y 5 etiquetas de la lista disponible.'), { status: 400 });
   if (!Number.isFinite(Number(price)) || Number(price) < 1 || Number(price) > 100_000_000) throw Object.assign(new Error('Ingresá un precio válido.'), { status: 400 });
   if (!validImage) throw Object.assign(new Error('La foto del libro no es válida.'), { status: 400 });
-  const validPdf = typeof pdfUrl === 'string' && pdfUrl.length <= 9_500_000 && /^data:application\/pdf;base64,[a-z\d+/]+=*$/i.test(pdfUrl);
-  if (!validPdf) throw Object.assign(new Error('Adjuntá un PDF válido de hasta 7 MB.'), { status: 400 });
+  const validPdf = typeof pdfUrl === 'string' && (/^(?:https?:\/\/[^/\s]+)?\/api\/products\/files\/[a-f\d]{24}$/i.test(pdfUrl) || (pdfUrl.length <= 9_500_000 && /^data:application\/pdf;base64,[a-z\d+/]+=*$/i.test(pdfUrl)));
+  if (!validPdf) throw Object.assign(new Error('Adjuntá un PDF válido de hasta 100 MB.'), { status: 400 });
   return { name: cleanName, author: cleanAuthor, image, pdfUrl, description: cleanDescription, category: cleanCategory, tags: cleanTags, price: Number(price) };
 };
 
@@ -48,7 +48,7 @@ const updateMySubmission = asyncHandler(async (req, res) => {
   const submission = await ProductSubmission.findOne({ _id: req.params.id, seller: req.user._id });
   if (!submission) { res.status(404); throw new Error('No se encontró tu publicación.'); }
   if (submission.status === 'approving') { res.status(409); throw new Error('La publicación se está moderando. Intentá de nuevo en unos minutos.'); }
-    const data = validateSubmission({ ...req.body, image: req.body.image || submission.image, pdfUrl: req.body.pdfUrl || submission.pdfUrl });
+  const data = validateSubmission({ ...req.body, image: req.body.image || submission.image, pdfUrl: req.body.pdfUrl || submission.pdfUrl });
   if (submission.status === 'approved' && submission.publishedProduct) {
     await Product.deleteOne({ _id: submission.publishedProduct });
     submission.publishedProduct = null;
