@@ -3,7 +3,7 @@ name: BeBook Desktop Release
 on:
   push:
     tags:
-      - 'v1.1.0'
+      - 'v1.1.1'
   workflow_dispatch:
 
 permissions:
@@ -20,10 +20,10 @@ jobs:
         include:
           - os: ubuntu-latest
             target: linux
-            artifact: bebook-1.1.0.AppImage
+            artifact: bebook-1.1.1.AppImage
           - os: windows-latest
             target: windows
-            artifact: bebook-Setup-1.1.0.exe
+            artifact: bebook-Setup-1.1.1.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +51,7 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          name: BeBook Desktop 1.1.0
-          tag_name: v1.1.0
+          name: BeBook Desktop 1.1.1
+          tag_name: v1.1.1
           files: release-assets/*
           generate_release_notes: true
